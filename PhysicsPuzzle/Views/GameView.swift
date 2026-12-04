@@ -46,6 +46,9 @@ struct GameView: View {
         .onChange(of: isSolved) { _, solved in
             if solved { showSuccess = true }
         }
+        .onAppear {
+            if puzzle.level != level { puzzle = PuzzleGenerator.make(level: level) }
+        }
     }
 
     private var puzzleScreen: some View {
