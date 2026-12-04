@@ -104,35 +104,65 @@ struct GameView: View {
 
     private func sideSlots(_ side: BeamSide) -> some View {
         VStack(spacing: 8) {
-            Text(side.title + "側").font(.caption.bold()).foregroundStyle(.secondary)
+            Text(side.title + "側")
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+
             ForEach(puzzle.slotDistances.reversed(), id: \.self) { distance in
-                let placed = placements.filter { $0.side == side && $0.distance == distance }
-                Button {
-                    if let selectedWeightID { placeWeight(id: selectedWeightID, on: side, distance: distance) }
-                } label: {
-                    VStack(spacing: 2) {
-                        if placed.isEmpty {
-                            Image(systemName: "plus").font(.caption.bold()).foregroundStyle(.secondary)
-                        } else {
-                            Text(placed.map { String($0.weight.mass) }.joined(separator: " + "))
-                                .font(.caption2.bold()).foregroundStyle(.white)
-                                .lineLimit(1).minimumScaleFactor(0.55)
-                        }
-                        Text("距離 \(distance)").font(.system(size: 9, weight: .medium, design: .rounded))
-                            .foregroundStyle(placed.isEmpty ? .secondary : .white.opacity(0.85))
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 43)
-                    .background(placed.isEmpty ? Color(uiColor: .tertiarySystemFill) : Color.teal,
-                                in: RoundedRectangle(cornerRadius: 10))
-                }
-                .buttonStyle(.plain)
-                .dropDestination(for: String.self) { items, _ in
-                    guard let rawID = items.first, let id = UUID(uuidString: rawID) else { return false }
-                    return placeWeight(id: id, on: side, distance: distance)
-                }
-                .accessibilityLabel("\(side.title)側、距離\(distance)。重りをドラッグして配置")
+                slotButton(side: side, distance: distance)
             }
-        }.frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func slotButton(side: BeamSide, distance: Int) -> some View {
+        let placed = placements.filter { placement in
+            placement.side == side && placement.distance == distance
+        }
+
+        return Button {
+            guard let weightID = selectedWeightID else { return }
+            _ = placeWeight(id: weightID, on: side, distance: distance)
+        } label: {
+            slotButtonLabel(placed: placed, distance: distance)
+        }
+        .buttonStyle(.plain)
+        .dropDestination(for: String.self) { items, _ in
+            guard let rawID = items.first,
+                  let weightID = UUID(uuidString: rawID) else {
+                return false
+            }
+            return placeWeight(id: weightID, on: side, distance: distance)
+        }
+        .accessibilityLabel("\(side.title)側、距離\(distance)。重りをドラッグして配置")
+    }
+
+    private func slotButtonLabel(placed: [WeightPlacement], distance: Int) -> some View {
+        let isEmpty = placed.isEmpty
+        let massText = placed.map { String($0.weight.mass) }.joined(separator: " + ")
+        let backgroundColor: Color = isEmpty
+            ? Color(uiColor: .tertiarySystemFill)
+            : .teal
+
+        return VStack(spacing: 2) {
+            if isEmpty {
+                Image(systemName: "plus")
+                    .font(.caption.bold())
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(massText)
+                    .font(.caption2.bold())
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+            }
+
+            Text("距離 \(distance)")
+                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .foregroundStyle(isEmpty ? .secondary : .white.opacity(0.85))
+        }
+        .frame(maxWidth: .infinity, minHeight: 43)
+        .background(backgroundColor, in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var momentCard: some View {
