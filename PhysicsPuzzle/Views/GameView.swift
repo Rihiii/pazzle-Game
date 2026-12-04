@@ -52,35 +52,38 @@ struct GameView: View {
 
     private var puzzleScreen: some View {
         NavigationStack {
-            ScrollView(.vertical) {
-                VStack(spacing: 10) {
-                    balanceBoard
-                    momentCard
-                    weightTray
-                    HStack(spacing: 12) {
-                        Button(action: resetPuzzle) {
-                            Label("やり直す", systemImage: "arrow.counterclockwise")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(.bordered)
+            GeometryReader { viewport in
+                ScrollView(.vertical) {
+                    VStack(spacing: 10) {
+                        balanceBoard
+                        momentCard
+                        weightTray
+                        HStack(spacing: 12) {
+                            Button(action: resetPuzzle) {
+                                Label("やり直す", systemImage: "arrow.counterclockwise")
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.bordered)
 
-                        Button(action: loadNewPuzzle) {
-                            Label("問題を更新", systemImage: "shuffle")
-                                .frame(maxWidth: .infinity, minHeight: 48)
+                            Button(action: loadNewPuzzle) {
+                                Label("問題を更新", systemImage: "shuffle")
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
-                        .buttonStyle(.borderedProminent)
+                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: viewport.size.height, alignment: .top)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 12)
                 }
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 16)
-                .padding(.top, 6)
-                .padding(.bottom, 12)
+                .scrollIndicators(.hidden)
+                .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
             }
-            .scrollIndicators(.hidden)
-            .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("LEVEL \(level)")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("LEVEL \(level)")            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { selectedTab = 1 } label: {
@@ -155,9 +158,13 @@ struct GameView: View {
                   let weightID = UUID(uuidString: rawID) else {
                 return false
             }
+            if placements.contains(where: { $0.weight.id == weightID }) {
+                return moveWeight(id: weightID, to: side, distance: distance)
+            }
             return placeWeight(id: weightID, on: side, distance: distance)
         }
-        .accessibilityLabel("\(side.title)側、距離\(distance)。重りをドラッグして配置")
+        .draggable(placed.first?.weight.id.uuidString ?? "")
+        .accessibilityLabel("\(side.title)側、距離\(distance)。重りをドラッグして配置・移動")
     }
 
     private func slotButtonLabel(placed: [WeightPlacement], distance: Int) -> some View {
@@ -243,6 +250,17 @@ struct GameView: View {
         guard let weight = remainingWeights.first(where: { $0.id == id }) else { return false }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
             placements.append(WeightPlacement(weight: weight, side: side, distance: distance))
+            selectedWeightID = nil
+        }
+        return true
+    }
+
+    @discardableResult
+    private func moveWeight(id: UUID, to side: BeamSide, distance: Int) -> Bool {
+        guard let index = placements.firstIndex(where: { $0.weight.id == id }) else { return false }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
+            let existing = placements.remove(at: index)
+            placements.append(WeightPlacement(weight: existing.weight, side: side, distance: distance))
             selectedWeightID = nil
         }
         return true
