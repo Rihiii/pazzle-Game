@@ -11,8 +11,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Show Xcode version
         run: xcodebuild -version
+
       - name: Build iOS Simulator app
         run: |
           xcodebuild \
@@ -20,6 +22,40 @@ jobs:
             -scheme PhysicsPuzzle \
             -sdk iphonesimulator \
             -configuration Debug \
-            -derivedDataPath build/DerivedData \
+            -derivedDataPath build/SimulatorDerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Build iPhone device app (unsigned)
+        run: |
+          xcodebuild \
+            -project PhysicsPuzzle.xcodeproj \
+            -scheme PhysicsPuzzle \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build/DeviceDerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/PhysicsPuzzle.app"
+          test -d "$APP_PATH"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          /usr/bin/zip -qry ../../PhysicsPuzzle-unsigned.ipa Payload
+          cd ../..
+          test -s PhysicsPuzzle-unsigned.ipa
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhysicsPuzzle-unsigned-IPA
+          path: PhysicsPuzzle-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
