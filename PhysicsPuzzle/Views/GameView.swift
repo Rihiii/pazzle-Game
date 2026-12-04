@@ -2,10 +2,14 @@ import SwiftUI
 
 struct GameView: View {
     @AppStorage("physicsPuzzle.highestLevel") private var highestLevel = 1
-    @State private var level = 1
+    @AppStorage("physicsPuzzle.currentLevel") private var level = 1
+    @AppStorage("physicsPuzzle.clearedCount") private var clearedCount = 0
+
     @State private var puzzle = PuzzleGenerator.make(level: 1)
     @State private var placements: [WeightPlacement] = []
     @State private var selectedWeightID: UUID?
+    @State private var selectedTab = 0
+    @State private var hintStep = 0
     @State private var showSuccess = false
 
     private var remainingWeights: [PuzzleWeight] {
@@ -18,46 +22,63 @@ struct GameView: View {
     }
 
     var body: some View {
-        ZStack {
-            Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-            VStack(spacing: 18) {
-                header
-                VStack(spacing: 6) {
-                    Text("天秤をつり合わせよう").font(.title2.bold())
-                    Text("重りを選んでから、置く場所をタップ")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }.padding(.top, 4)
-                balanceBoard
-                momentCard
-                weightTray
-                Spacer(minLength: 2)
-                HStack(spacing: 12) {
-                    Button(action: resetPuzzle) {
-                        Label("やり直す", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity)
-                    }.buttonStyle(.bordered)
-                    Button(action: loadNewPuzzle) {
-                        Label("問題を更新", systemImage: "shuffle").frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent)
-                }
-            }.padding()
+        TabView(selection: $selectedTab) {
+            puzzleScreen
+                .tabItem { Label("解く", systemImage: "scale.3d") }
+                .tag(0)
+
+            HintScreen(level: level, leftMoment: leftMoment, rightMoment: rightMoment,
+                       remainingWeights: remainingWeights, hintStep: $hintStep)
+                .tabItem { Label("ヒント", systemImage: "lightbulb") }
+                .tag(1)
+
+            ScoreScreen(level: level, highestLevel: highestLevel, clearedCount: clearedCount)
+                .tabItem { Label("スコア", systemImage: "trophy") }
+                .tag(2)
         }
+        .tint(.indigo)
         .alert("バランス成功！", isPresented: $showSuccess) {
             Button("次のレベルへ", action: advanceLevel)
+            Button("あとで", role: .cancel) { }
         } message: {
-            Text("左右のモーメントが一致しました。レベル\(level)クリア！")
+            Text("左右のモーメントが一致しました。レベル\\(level)クリア！")
         }
-        .onChange(of: isSolved) { _, solved in if solved { showSuccess = true } }
+        .onChange(of: isSolved) { _, solved in
+            if solved { showSuccess = true }
+        }
     }
 
-    private var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("PHYSICS PUZZLE").font(.caption2.weight(.heavy)).tracking(2).foregroundStyle(.secondary)
-                Text("LEVEL \(level)").font(.headline.monospacedDigit())
+    private var puzzleScreen: some View {
+        NavigationStack {
+            ZStack {
+                Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    balanceBoard
+                    momentCard
+                    weightTray
+                    HStack(spacing: 12) {
+                        Button(action: resetPuzzle) {
+                            Label("やり直す", systemImage: "arrow.counterclockwise")
+                                .frame(maxWidth: .infinity)
+                        }.buttonStyle(.bordered)
+                        Button(action: loadNewPuzzle) {
+                            Label("問題を更新", systemImage: "shuffle")
+                                .frame(maxWidth: .infinity)
+                        }.buttonStyle(.borderedProminent)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding()
             }
-            Spacer()
-            Label("最高 \(highestLevel)", systemImage: "trophy.fill")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+            .navigationTitle("LEVEL \\(level)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { selectedTab = 1 } label: {
+                        Image(systemName: "lightbulb")
+                    }.accessibilityLabel("ヒントを見る")
+                }
+            }
         }
     }
 
@@ -67,35 +88,46 @@ struct GameView: View {
                 sideSlots(.left)
                 Spacer(minLength: 0)
                 sideSlots(.right)
-            }.padding(.horizontal, 8)
-            Rectangle().fill(Color.primary.opacity(0.75)).frame(height: 7).clipShape(Capsule())
+            }.padding(.horizontal, 6)
+            Rectangle().fill(Color.primary.opacity(0.75)).frame(height: 7)
+                .clipShape(Capsule())
                 .overlay { Circle().fill(.orange).frame(width: 15, height: 15) }
             Triangle().fill(Color.orange.gradient).frame(width: 72, height: 55).offset(y: -1)
         }
-        .padding(.vertical, 22).padding(.horizontal, 12)
+        .padding(.vertical, 18).padding(.horizontal, 10)
         .background(.background, in: RoundedRectangle(cornerRadius: 24))
         .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
     }
 
     private func sideSlots(_ side: BeamSide) -> some View {
-        VStack(spacing: 9) {
-            Text(side.title).font(.caption.bold()).foregroundStyle(.secondary)
-            ForEach(puzzle.slotDistances.reversed(), id: \.self) { distance in
-                Button { placeSelectedWeight(on: side, distance: distance) } label: {
-                    let placed = placements.filter { $0.side == side && $0.distance == distance }
+        VStack(spacing: 8) {
+            Text(side.title + "側").font(.caption.bold()).foregroundStyle(.secondary)
+            ForEach(puzzle.slotDistances.reversed(), id: \\.self) { distance in
+                let placed = placements.filter { $0.side == side && $0.distance == distance }
+                Button {
+                    if let selectedWeightID { placeWeight(id: selectedWeightID, on: side, distance: distance) }
+                } label: {
                     VStack(spacing: 2) {
                         if placed.isEmpty {
                             Image(systemName: "plus").font(.caption.bold()).foregroundStyle(.secondary)
                         } else {
                             Text(placed.map { String($0.weight.mass) }.joined(separator: " + "))
-                                .font(.caption2.bold()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.55)
+                                .font(.caption2.bold()).foregroundStyle(.white)
+                                .lineLimit(1).minimumScaleFactor(0.55)
                         }
-                        Text("距離 \(distance)").font(.system(size: 9, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                        Text("距離 \\(distance)").font(.system(size: 9, weight: .medium, design: .rounded))
+                            .foregroundStyle(placed.isEmpty ? .secondary : .white.opacity(0.85))
                     }
-                    .frame(width: 78, height: 43)
+                    .frame(maxWidth: .infinity, minHeight: 43)
                     .background(placed.isEmpty ? Color(uiColor: .tertiarySystemFill) : Color.teal,
                                 in: RoundedRectangle(cornerRadius: 10))
-                }.buttonStyle(.plain).accessibilityLabel("\(side.title)側、距離\(distance)")
+                }
+                .buttonStyle(.plain)
+                .dropDestination(for: String.self) { items, _ in
+                    guard let rawID = items.first, let id = UUID(uuidString: rawID) else { return false }
+                    return placeWeight(id: id, on: side, distance: distance)
+                }
+                .accessibilityLabel("\\(side.title)側、距離\\(distance)。重りをドラッグして配置")
             }
         }.frame(maxWidth: .infinity)
     }
@@ -111,7 +143,7 @@ struct GameView: View {
     private func momentValue(title: String, value: Int, color: Color) -> some View {
         VStack(spacing: 4) {
             Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text("\(value)").font(.title2.bold().monospacedDigit()).foregroundStyle(color)
+            Text("\\(value)").font(.title2.bold().monospacedDigit()).foregroundStyle(color)
         }.frame(maxWidth: .infinity)
     }
 
@@ -120,10 +152,10 @@ struct GameView: View {
             HStack {
                 Text("重り").font(.headline)
                 Spacer()
-                Text("残り \(remainingWeights.count) 個").font(.caption).foregroundStyle(.secondary)
+                Text("残り \\(remainingWeights.count) 個").font(.caption).foregroundStyle(.secondary)
             }
             if remainingWeights.isEmpty {
-                Text(isSolved ? "クリア！" : "すべて配置しました。左右の数値を確認しよう。")
+                Text(isSolved ? "クリア！" : "左右のモーメントを確認しよう")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 56)
             } else {
@@ -132,41 +164,136 @@ struct GameView: View {
                         Button { selectedWeightID = selectedWeightID == weight.id ? nil : weight.id } label: {
                             VStack(spacing: 3) {
                                 Image(systemName: "scalemass.fill").font(.title3)
-                                Text("\(weight.mass) kg").font(.caption.bold().monospacedDigit())
+                                Text("\\(weight.mass) kg").font(.caption.bold().monospacedDigit())
                             }
                             .foregroundStyle(selectedWeightID == weight.id ? .white : .primary)
                             .frame(maxWidth: .infinity, minHeight: 62)
                             .background(selectedWeightID == weight.id ? Color.indigo : Color(uiColor: .secondarySystemGroupedBackground),
                                         in: RoundedRectangle(cornerRadius: 14))
-                        }.buttonStyle(.plain)
+                        }
+                        .buttonStyle(.plain)
+                        .draggable(weight.id.uuidString)
                     }
                 }
             }
+            Text("重りを天秤の置き場へドラッグ。タップで選んでから置き場をタップしてもOK。")
+                .font(.caption2).foregroundStyle(.secondary)
         }.padding(14).background(.background, in: RoundedRectangle(cornerRadius: 20))
     }
 
-    private func placeSelectedWeight(on side: BeamSide, distance: Int) {
-        guard let id = selectedWeightID,
-              let weight = remainingWeights.first(where: { $0.id == id }) else { return }
+    @discardableResult
+    private func placeWeight(id: UUID, on side: BeamSide, distance: Int) -> Bool {
+        guard let weight = remainingWeights.first(where: { $0.id == id }) else { return false }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
             placements.append(WeightPlacement(weight: weight, side: side, distance: distance))
             selectedWeightID = nil
         }
+        return true
     }
 
     private func resetPuzzle() {
         placements.removeAll()
         selectedWeightID = nil
+        hintStep = 0
     }
+
     private func loadNewPuzzle() {
         resetPuzzle()
         puzzle = PuzzleGenerator.make(level: level)
     }
+
     private func advanceLevel() {
+        guard isSolved else { return }
+        clearedCount += 1
         level += 1
         highestLevel = max(highestLevel, level)
         resetPuzzle()
         puzzle = PuzzleGenerator.make(level: level)
+        selectedTab = 0
+    }
+}
+
+private struct HintScreen: View {
+    let level: Int
+    let leftMoment: Int
+    let rightMoment: Int
+    let remainingWeights: [PuzzleWeight]
+    @Binding var hintStep: Int
+
+    private var difference: Int { abs(leftMoment - rightMoment) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("LEVEL \\(level) のヒント") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("ヒントは少しずつ公開されます", systemImage: "lightbulb.fill")
+                            .font(.headline).foregroundStyle(.orange)
+                        Text(hintText).font(.body).fixedSize(horizontal: false, vertical: true)
+                        Button(hintStep >= 3 ? "ヒントを最初から見る" : "次のヒントを見る") {
+                            hintStep = hintStep >= 3 ? 1 : hintStep + 1
+                        }.buttonStyle(.borderedProminent)
+                    }.padding(.vertical, 6)
+                }
+                Section("現在の状態") {
+                    LabeledContent("左のモーメント", value: "\\(leftMoment)")
+                    LabeledContent("右のモーメント", value: "\\(rightMoment)")
+                    LabeledContent("差", value: "\\(difference)")
+                    LabeledContent("残りの重り", value: "\\(remainingWeights.count) 個")
+                }
+                Section("考え方") {
+                    Text("モーメント ＝ 重さ × 支点からの距離")
+                    Text("左右それぞれのモーメントの合計が同じになると、天秤はつり合います。")
+                }
+            }
+            .navigationTitle("ヒント")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var hintText: String {
+        switch hintStep {
+        case 0: return "困ったら「次のヒントを見る」を押してください。答えを一度に見せず、段階的に考え方を確認できます。"
+        case 1: return "まず左右のモーメントを比べましょう。重りの重さだけでなく、支点からの距離も大切です。"
+        case 2: return "重い重りほど支点に近く、軽い重りほど遠くに置くと、つり合いを作りやすくなります。"
+        default: return "左右の差は \\(difference) です。重りを1つ置くたびに、重さ × 距離 がどちら側にどれだけ加わるかを計算してみましょう。"
+        }
+    }
+}
+
+private struct ScoreScreen: View {
+    let level: Int
+    let highestLevel: Int
+    let clearedCount: Int
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 14) {
+                        Image(systemName: "trophy.fill")
+                            .font(.system(size: 34)).foregroundStyle(.orange)
+                            .frame(width: 64, height: 64)
+                            .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("最高到達レベル").font(.caption).foregroundStyle(.secondary)
+                            Text("LEVEL \\(highestLevel)").font(.title.bold().monospacedDigit())
+                        }
+                    }.padding(.vertical, 8)
+                }
+                Section("プレイ記録") {
+                    LabeledContent("現在のレベル", value: "LEVEL \\(level)")
+                    LabeledContent("クリアした問題", value: "\\(clearedCount) 問")
+                    LabeledContent("次の目標", value: "LEVEL \\(level + 1)")
+                }
+                Section {
+                    Text("スコアとレベルはこの端末に保存されます。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("スコア")
+            .navigationBarTitleDisplayMode(.inline)
+        }
     }
 }
 
