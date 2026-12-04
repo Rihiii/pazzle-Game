@@ -282,18 +282,45 @@ private struct PhysicsPuzzleNativeTabs: UIViewControllerRepresentable {
     @Binding var selectedIndex: Int
     let tabs: [NativeTabItem]
 
-    func makeCoordinator() -> Coordinator {
-        Coordinator(selectedIndex: $selectedIndex)
+    func makeUIViewController(context: Context) -> PhysicsPuzzleNativeTabController {
+        PhysicsPuzzleNativeTabController(selectedIndex: $selectedIndex, tabs: tabs)
     }
 
-    func makeUIViewController(context: Context) -> UITabBarController {
-        let controller = UITabBarController()
-        controller.delegate = context.coordinator
-        controller.view.backgroundColor = .systemBackground
+    func updateUIViewController(_ controller: PhysicsPuzzleNativeTabController, context: Context) {
+        controller.update(tabs: tabs, selectedIndex: selectedIndex)
+    }
+}
 
-        let children = tabs.map { item -> UIViewController in
+// Same UIKit ownership pattern as StudyAI: the controller itself manages
+// the child screens, full safe-area layout, and the system tab bar.
+private final class PhysicsPuzzleNativeTabController: UITabBarController, UITabBarControllerDelegate {
+    @Binding private var selectedIndexBinding: Int
+    private var tabItems: [NativeTabItem]
+
+    init(selectedIndex: Binding<Int>, tabs: [NativeTabItem]) {
+        _selectedIndexBinding = selectedIndex
+        tabItems = tabs
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        delegate = self
+        view.backgroundColor = .systemBackground
+        installTabs()
+        tabBar.isTranslucent = true
+        tabBar.tintColor = .systemIndigo
+        tabBar.unselectedItemTintColor = .secondaryLabel
+    }
+
+    private func installTabs() {
+        let controllers = tabItems.map { item -> UIViewController in
             let host = UIHostingController(rootView: item.content)
-            host.view.backgroundColor = .clear
+            host.view.backgroundColor = .systemBackground
             host.tabBarItem = UITabBarItem(
                 title: item.title,
                 image: UIImage(systemName: item.symbol),
@@ -301,40 +328,29 @@ private struct PhysicsPuzzleNativeTabs: UIViewControllerRepresentable {
             )
             return host
         }
-        controller.setViewControllers(children, animated: false)
-
-        // Keep UIKit's native appearance; do not install a custom blur or capsule.
-        controller.tabBar.isTranslucent = true
-        controller.tabBar.tintColor = .systemIndigo
-        controller.tabBar.unselectedItemTintColor = .secondaryLabel
-        controller.selectedIndex = min(max(selectedIndex, 0), max(children.count - 1, 0))
-        return controller
+        setViewControllers(controllers, animated: false)
+        selectedIndex = min(max(selectedIndexBinding, 0), max(controllers.count - 1, 0))
     }
 
-    func updateUIViewController(_ controller: UITabBarController, context: Context) {
-        guard let children = controller.viewControllers else { return }
-        for (index, item) in tabs.enumerated() where children.indices.contains(index) {
-            (children[index] as? UIHostingController<AnyView>)?.rootView = item.content
-            children[index].tabBarItem.title = item.title
-            children[index].tabBarItem.image = UIImage(systemName: item.symbol)
-            children[index].tabBarItem.selectedImage = UIImage(systemName: item.symbol)
+    func update(tabs: [NativeTabItem], selectedIndex: Int) {
+        tabItems = tabs
+        guard isViewLoaded, let controllers = viewControllers else { return }
+        for (index, item) in tabs.enumerated() where controllers.indices.contains(index) {
+            guard let host = controllers[index] as? UIHostingController<AnyView> else { continue }
+            host.rootView = item.content
+            host.view.backgroundColor = .systemBackground
+            host.tabBarItem.title = item.title
+            host.tabBarItem.image = UIImage(systemName: item.symbol)
+            host.tabBarItem.selectedImage = UIImage(systemName: item.symbol)
         }
-        let safeIndex = min(max(selectedIndex, 0), max(children.count - 1, 0))
-        if controller.selectedIndex != safeIndex {
-            controller.selectedIndex = safeIndex
+        let safeIndex = min(max(selectedIndex, 0), max(controllers.count - 1, 0))
+        if self.selectedIndex != safeIndex {
+            self.selectedIndex = safeIndex
         }
     }
 
-    final class Coordinator: NSObject, UITabBarControllerDelegate {
-        @Binding private var selectedIndex: Int
-
-        init(selectedIndex: Binding<Int>) {
-            _selectedIndex = selectedIndex
-        }
-
-        func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
-            selectedIndex = tabBarController.selectedIndex
-        }
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        selectedIndexBinding = selectedIndex
     }
 }
 
