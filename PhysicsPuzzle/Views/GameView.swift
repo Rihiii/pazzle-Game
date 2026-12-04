@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct GameView: View {
     @AppStorage("physicsPuzzle.highestLevel") private var highestLevel = 1
@@ -22,21 +23,19 @@ struct GameView: View {
     }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            Tab("解く", systemImage: "scale.3d", value: 0) {
-                puzzleScreen
-            }
-
-            Tab("ヒント", systemImage: "lightbulb", value: 1) {
-                HintScreen(level: level, leftMoment: leftMoment, rightMoment: rightMoment,
-                           remainingWeights: remainingWeights, hintStep: $hintStep)
-            }
-
-            Tab("スコア", systemImage: "trophy", value: 2) {
-                ScoreScreen(level: level, highestLevel: highestLevel, clearedCount: clearedCount)
-            }
-        }
-        .tint(.indigo)
+        PhysicsPuzzleNativeTabs(
+            selectedIndex: $selectedTab,
+            tabs: [
+                NativeTabItem(title: "解く", symbol: "scale.3d", content: AnyView(puzzleScreen)),
+                NativeTabItem(title: "ヒント", symbol: "lightbulb", content: AnyView(
+                    HintScreen(level: level, leftMoment: leftMoment, rightMoment: rightMoment,
+                               remainingWeights: remainingWeights, hintStep: $hintStep)
+                )),
+                NativeTabItem(title: "スコア", symbol: "trophy", content: AnyView(
+                    ScoreScreen(level: level, highestLevel: highestLevel, clearedCount: clearedCount)
+                ))
+            ]
+        )
         .alert("バランス成功！", isPresented: $showSuccess) {
             Button("次のレベルへ", action: advanceLevel)
             Button("あとで", role: .cancel) { }
@@ -268,6 +267,74 @@ struct GameView: View {
         resetPuzzle()
         puzzle = PuzzleGenerator.make(level: level)
         selectedTab = 0
+    }
+}
+
+private struct NativeTabItem {
+    let title: String
+    let symbol: String
+    let content: AnyView
+}
+
+// Mirrors StudyAI: UIKit owns the real tab bar, including the iOS 26
+// floating Liquid Glass presentation and system safe-area layout.
+private struct PhysicsPuzzleNativeTabs: UIViewControllerRepresentable {
+    @Binding var selectedIndex: Int
+    let tabs: [NativeTabItem]
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selectedIndex: $selectedIndex)
+    }
+
+    func makeUIViewController(context: Context) -> UITabBarController {
+        let controller = UITabBarController()
+        controller.delegate = context.coordinator
+        controller.view.backgroundColor = .systemBackground
+
+        let children = tabs.map { item -> UIViewController in
+            let host = UIHostingController(rootView: item.content)
+            host.view.backgroundColor = .clear
+            host.tabBarItem = UITabBarItem(
+                title: item.title,
+                image: UIImage(systemName: item.symbol),
+                selectedImage: UIImage(systemName: item.symbol)
+            )
+            return host
+        }
+        controller.setViewControllers(children, animated: false)
+
+        // Keep UIKit's native appearance; do not install a custom blur or capsule.
+        controller.tabBar.isTranslucent = true
+        controller.tabBar.tintColor = .systemIndigo
+        controller.tabBar.unselectedItemTintColor = .secondaryLabel
+        controller.selectedIndex = min(max(selectedIndex, 0), max(children.count - 1, 0))
+        return controller
+    }
+
+    func updateUIViewController(_ controller: UITabBarController, context: Context) {
+        guard let children = controller.viewControllers else { return }
+        for (index, item) in tabs.enumerated() where children.indices.contains(index) {
+            (children[index] as? UIHostingController<AnyView>)?.rootView = item.content
+            children[index].tabBarItem.title = item.title
+            children[index].tabBarItem.image = UIImage(systemName: item.symbol)
+            children[index].tabBarItem.selectedImage = UIImage(systemName: item.symbol)
+        }
+        let safeIndex = min(max(selectedIndex, 0), max(children.count - 1, 0))
+        if controller.selectedIndex != safeIndex {
+            controller.selectedIndex = safeIndex
+        }
+    }
+
+    final class Coordinator: NSObject, UITabBarControllerDelegate {
+        @Binding private var selectedIndex: Int
+
+        init(selectedIndex: Binding<Int>) {
+            _selectedIndex = selectedIndex
+        }
+
+        func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+            selectedIndex = tabBarController.selectedIndex
+        }
     }
 }
 
