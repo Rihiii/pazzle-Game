@@ -41,7 +41,7 @@ struct GameView: View {
             Button("次のレベルへ", action: advanceLevel)
             Button("あとで", role: .cancel) { }
         } message: {
-            Text("左右のモーメントが一致しました。レベル\\(level)クリア！")
+            Text("左右のモーメントが一致しました。レベル\(level)クリア！")
         }
         .onChange(of: isSolved) { _, solved in
             if solved { showSuccess = true }
@@ -70,7 +70,7 @@ struct GameView: View {
                 }
                 .padding()
             }
-            .navigationTitle("LEVEL \\(level)")
+            .navigationTitle("LEVEL \(level)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -102,7 +102,7 @@ struct GameView: View {
     private func sideSlots(_ side: BeamSide) -> some View {
         VStack(spacing: 8) {
             Text(side.title + "側").font(.caption.bold()).foregroundStyle(.secondary)
-            ForEach(puzzle.slotDistances.reversed(), id: \\.self) { distance in
+            ForEach(puzzle.slotDistances.reversed(), id: \.self) { distance in
                 let placed = placements.filter { $0.side == side && $0.distance == distance }
                 Button {
                     if let selectedWeightID { placeWeight(id: selectedWeightID, on: side, distance: distance) }
@@ -115,7 +115,7 @@ struct GameView: View {
                                 .font(.caption2.bold()).foregroundStyle(.white)
                                 .lineLimit(1).minimumScaleFactor(0.55)
                         }
-                        Text("距離 \\(distance)").font(.system(size: 9, weight: .medium, design: .rounded))
+                        Text("距離 \(distance)").font(.system(size: 9, weight: .medium, design: .rounded))
                             .foregroundStyle(placed.isEmpty ? .secondary : .white.opacity(0.85))
                     }
                     .frame(maxWidth: .infinity, minHeight: 43)
@@ -127,7 +127,7 @@ struct GameView: View {
                     guard let rawID = items.first, let id = UUID(uuidString: rawID) else { return false }
                     return placeWeight(id: id, on: side, distance: distance)
                 }
-                .accessibilityLabel("\\(side.title)側、距離\\(distance)。重りをドラッグして配置")
+                .accessibilityLabel("\(side.title)側、距離\(distance)。重りをドラッグして配置")
             }
         }.frame(maxWidth: .infinity)
     }
@@ -143,7 +143,7 @@ struct GameView: View {
     private func momentValue(title: String, value: Int, color: Color) -> some View {
         VStack(spacing: 4) {
             Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text("\\(value)").font(.title2.bold().monospacedDigit()).foregroundStyle(color)
+            Text("\(value)").font(.title2.bold().monospacedDigit()).foregroundStyle(color)
         }.frame(maxWidth: .infinity)
     }
 
@@ -152,7 +152,7 @@ struct GameView: View {
             HStack {
                 Text("重り").font(.headline)
                 Spacer()
-                Text("残り \\(remainingWeights.count) 個").font(.caption).foregroundStyle(.secondary)
+                Text("残り \(remainingWeights.count) 個").font(.caption).foregroundStyle(.secondary)
             }
             if remainingWeights.isEmpty {
                 Text(isSolved ? "クリア！" : "左右のモーメントを確認しよう")
@@ -164,7 +164,7 @@ struct GameView: View {
                         Button { selectedWeightID = selectedWeightID == weight.id ? nil : weight.id } label: {
                             VStack(spacing: 3) {
                                 Image(systemName: "scalemass.fill").font(.title3)
-                                Text("\\(weight.mass) kg").font(.caption.bold().monospacedDigit())
+                                Text("\(weight.mass) kg").font(.caption.bold().monospacedDigit())
                             }
                             .foregroundStyle(selectedWeightID == weight.id ? .white : .primary)
                             .frame(maxWidth: .infinity, minHeight: 62)
@@ -225,7 +225,7 @@ private struct HintScreen: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("LEVEL \\(level) のヒント") {
+                Section("LEVEL \(level) のヒント") {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("ヒントは少しずつ公開されます", systemImage: "lightbulb.fill")
                             .font(.headline).foregroundStyle(.orange)
@@ -236,10 +236,10 @@ private struct HintScreen: View {
                     }.padding(.vertical, 6)
                 }
                 Section("現在の状態") {
-                    LabeledContent("左のモーメント", value: "\\(leftMoment)")
-                    LabeledContent("右のモーメント", value: "\\(rightMoment)")
-                    LabeledContent("差", value: "\\(difference)")
-                    LabeledContent("残りの重り", value: "\\(remainingWeights.count) 個")
+                    LabeledContent("左のモーメント", value: "\(leftMoment)")
+                    LabeledContent("右のモーメント", value: "\(rightMoment)")
+                    LabeledContent("差", value: "\(difference)")
+                    LabeledContent("残りの重り", value: "\(remainingWeights.count) 個")
                 }
                 Section("考え方") {
                     Text("モーメント ＝ 重さ × 支点からの距離")
@@ -256,7 +256,7 @@ private struct HintScreen: View {
         case 0: return "困ったら「次のヒントを見る」を押してください。答えを一度に見せず、段階的に考え方を確認できます。"
         case 1: return "まず左右のモーメントを比べましょう。重りの重さだけでなく、支点からの距離も大切です。"
         case 2: return "重い重りほど支点に近く、軽い重りほど遠くに置くと、つり合いを作りやすくなります。"
-        default: return "左右の差は \\(difference) です。重りを1つ置くたびに、重さ × 距離 がどちら側にどれだけ加わるかを計算してみましょう。"
+        default: return "左右の差は \(difference) です。重りを1つ置くたびに、重さ × 距離 がどちら側にどれだけ加わるかを計算してみましょう。"
         }
     }
 }
@@ -277,14 +277,14 @@ private struct ScoreScreen: View {
                             .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("最高到達レベル").font(.caption).foregroundStyle(.secondary)
-                            Text("LEVEL \\(highestLevel)").font(.title.bold().monospacedDigit())
+                            Text("LEVEL \(highestLevel)").font(.title.bold().monospacedDigit())
                         }
                     }.padding(.vertical, 8)
                 }
                 Section("プレイ記録") {
-                    LabeledContent("現在のレベル", value: "LEVEL \\(level)")
-                    LabeledContent("クリアした問題", value: "\\(clearedCount) 問")
-                    LabeledContent("次の目標", value: "LEVEL \\(level + 1)")
+                    LabeledContent("現在のレベル", value: "LEVEL \(level)")
+                    LabeledContent("クリアした問題", value: "\(clearedCount) 問")
+                    LabeledContent("次の目標", value: "LEVEL \(level + 1)")
                 }
                 Section {
                     Text("スコアとレベルはこの端末に保存されます。")
