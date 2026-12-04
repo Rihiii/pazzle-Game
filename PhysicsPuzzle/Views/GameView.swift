@@ -23,18 +23,18 @@ struct GameView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            puzzleScreen
-                .tabItem { Label("解く", systemImage: "scale.3d") }
-                .tag(0)
+            Tab("解く", systemImage: "scale.3d", value: 0) {
+                puzzleScreen
+            }
 
-            HintScreen(level: level, leftMoment: leftMoment, rightMoment: rightMoment,
-                       remainingWeights: remainingWeights, hintStep: $hintStep)
-                .tabItem { Label("ヒント", systemImage: "lightbulb") }
-                .tag(1)
+            Tab("ヒント", systemImage: "lightbulb", value: 1) {
+                HintScreen(level: level, leftMoment: leftMoment, rightMoment: rightMoment,
+                           remainingWeights: remainingWeights, hintStep: $hintStep)
+            }
 
-            ScoreScreen(level: level, highestLevel: highestLevel, clearedCount: clearedCount)
-                .tabItem { Label("スコア", systemImage: "trophy") }
-                .tag(2)
+            Tab("スコア", systemImage: "trophy", value: 2) {
+                ScoreScreen(level: level, highestLevel: highestLevel, clearedCount: clearedCount)
+            }
         }
         .tint(.indigo)
         .alert("バランス成功！", isPresented: $showSuccess) {
@@ -54,7 +54,7 @@ struct GameView: View {
     private var puzzleScreen: some View {
         NavigationStack {
             ScrollView(.vertical) {
-                VStack(spacing: 14) {
+                VStack(spacing: 10) {
                     balanceBoard
                     momentCard
                     weightTray
@@ -75,12 +75,12 @@ struct GameView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
-                .padding(.top, 12)
-                .padding(.bottom, 20)
+                .padding(.top, 6)
+                .padding(.bottom, 12)
             }
             .scrollIndicators(.hidden)
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("LEVEL \\(level)")
+            .navigationTitle("LEVEL \(level)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -94,8 +94,8 @@ struct GameView: View {
     }
 
     private var balanceBoard: some View {
-        VStack(spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 sideSlots(.left)
                 sideSlots(.right)
             }
@@ -113,11 +113,11 @@ struct GameView: View {
                     }
                 Triangle()
                     .fill(Color.orange.gradient)
-                    .frame(width: 64, height: 44)
+                    .frame(width: 56, height: 34)
                     .offset(y: -1)
             }
         }
-        .padding(14)
+        .padding(10)
         .frame(maxWidth: .infinity)
         .background(.background, in: RoundedRectangle(cornerRadius: 22))
         .overlay {
@@ -127,7 +127,7 @@ struct GameView: View {
     }
 
     private func sideSlots(_ side: BeamSide) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 5) {
             Text(side.title + "側")
                 .font(.caption.bold())
                 .foregroundStyle(.secondary)
@@ -186,7 +186,7 @@ struct GameView: View {
                 .font(.system(size: 9, weight: .medium, design: .rounded))
                 .foregroundStyle(distanceTextColor)
         }
-        .frame(maxWidth: .infinity, minHeight: 43)
+        .frame(maxWidth: .infinity, minHeight: 36)
         .background(backgroundColor, in: RoundedRectangle(cornerRadius: 10))
     }
 
@@ -195,7 +195,7 @@ struct GameView: View {
             momentValue(title: "左のモーメント", value: leftMoment, color: .blue)
             Divider().frame(height: 42)
             momentValue(title: "右のモーメント", value: rightMoment, color: .pink)
-        }.padding(.vertical, 12).background(.background, in: RoundedRectangle(cornerRadius: 16))
+        }.padding(.vertical, 8).background(.background, in: RoundedRectangle(cornerRadius: 16))
     }
 
     private func momentValue(title: String, value: Int, color: Color) -> some View {
