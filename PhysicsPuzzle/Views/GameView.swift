@@ -53,53 +53,77 @@ struct GameView: View {
 
     private var puzzleScreen: some View {
         NavigationStack {
-            ZStack {
-                Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
-                VStack(spacing: 16) {
+            ScrollView(.vertical) {
+                VStack(spacing: 14) {
                     balanceBoard
                     momentCard
                     weightTray
                     HStack(spacing: 12) {
                         Button(action: resetPuzzle) {
                             Label("やり直す", systemImage: "arrow.counterclockwise")
-                                .frame(maxWidth: .infinity)
-                        }.buttonStyle(.bordered)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+
                         Button(action: loadNewPuzzle) {
                             Label("問題を更新", systemImage: "shuffle")
-                                .frame(maxWidth: .infinity)
-                        }.buttonStyle(.borderedProminent)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
-                    Spacer(minLength: 0)
                 }
-                .padding()
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 20)
             }
-            .navigationTitle("LEVEL \(level)")
+            .scrollIndicators(.hidden)
+            .background(Color(uiColor: .systemGroupedBackground))
+            .navigationTitle("LEVEL \\(level)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { selectedTab = 1 } label: {
                         Image(systemName: "lightbulb")
-                    }.accessibilityLabel("ヒントを見る")
+                    }
+                    .accessibilityLabel("ヒントを見る")
                 }
             }
         }
     }
 
     private var balanceBoard: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .bottom, spacing: 12) {
+        VStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
                 sideSlots(.left)
-                Spacer(minLength: 0)
                 sideSlots(.right)
-            }.padding(.horizontal, 6)
-            Rectangle().fill(Color.primary.opacity(0.75)).frame(height: 7)
-                .clipShape(Capsule())
-                .overlay { Circle().fill(.orange).frame(width: 15, height: 15) }
-            Triangle().fill(Color.orange.gradient).frame(width: 72, height: 55).offset(y: -1)
+            }
+            .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.75))
+                    .frame(height: 7)
+                    .clipShape(Capsule())
+                    .overlay {
+                        Circle()
+                            .fill(.orange)
+                            .frame(width: 15, height: 15)
+                    }
+                Triangle()
+                    .fill(Color.orange.gradient)
+                    .frame(width: 64, height: 44)
+                    .offset(y: -1)
+            }
         }
-        .padding(.vertical, 18).padding(.horizontal, 10)
-        .background(.background, in: RoundedRectangle(cornerRadius: 24))
-        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(Color.primary.opacity(0.07), lineWidth: 1) }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+        .background(.background, in: RoundedRectangle(cornerRadius: 22))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 1)
+        }
     }
 
     private func sideSlots(_ side: BeamSide) -> some View {
