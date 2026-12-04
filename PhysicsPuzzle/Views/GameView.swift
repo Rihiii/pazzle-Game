@@ -143,6 +143,7 @@ struct GameView: View {
         let backgroundColor: Color = isEmpty
             ? Color(uiColor: .tertiarySystemFill)
             : .teal
+        let distanceTextColor: Color = isEmpty ? .secondary : .white.opacity(0.85)
 
         return VStack(spacing: 2) {
             if isEmpty {
@@ -159,7 +160,7 @@ struct GameView: View {
 
             Text("距離 \(distance)")
                 .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(isEmpty ? .secondary : .white.opacity(0.85))
+                .foregroundStyle(distanceTextColor)
         }
         .frame(maxWidth: .infinity, minHeight: 43)
         .background(backgroundColor, in: RoundedRectangle(cornerRadius: 10))
