@@ -29,16 +29,40 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build for iOS Simulator
+      - name: Build and launch on iPhone 17 Pro Simulator
         run: |
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro \\(/ {print $2; exit}')"
+          test -n "$DEVICE_ID"
           xcodebuild \
             -project PuzzleGame.xcodeproj \
             -scheme PuzzleGame \
-            -sdk iphonesimulator \
             -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -derivedDataPath build/SimulatorDerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          APP_PATH="build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/PuzzleGame.app"
+          test -d "$APP_PATH"
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_ID" com.rihiii.physicspuzzle
+          sleep 5
+          mkdir -p verification
+          xcrun simctl io "$DEVICE_ID" screenshot verification/PuzzleGame-iPhone17Pro.png
+
+          # Also capture the compact iPhone 13 mini when this Xcode runtime provides it.
+          SMALL_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 13 mini \\(/ {print $2; exit}')"
+          if [ -n "$SMALL_ID" ]; then
+            xcrun simctl boot "$SMALL_ID" || true
+            xcrun simctl bootstatus "$SMALL_ID" -b
+            xcrun simctl install "$SMALL_ID" "$APP_PATH"
+            xcrun simctl launch "$SMALL_ID" com.rihiii.physicspuzzle
+            sleep 5
+            xcrun simctl io "$SMALL_ID" screenshot verification/PuzzleGame-iPhone13mini.png
+          else
+            echo "iPhone 13 mini simulator is not installed in this Xcode runtime; compact-device screenshot skipped."
+          fi
 
       - name: Build for physical iPhone (unsigned)
         run: |
@@ -58,10 +82,18 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/PuzzleGame.app Payload/PuzzleGame.app
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload PuzzleGame-unsigned.ipa
 
-      - name: Upload IPA artifact
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: PuzzleGame-unsigned-IPA
           path: PuzzleGame-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Simulator screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: PuzzleGame-Simulator-Screenshots
+          path: verification/*.png
           if-no-files-found: error
           retention-days: 14
