@@ -19,8 +19,6 @@ struct GameRootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(GamePalette.orange)
-        .toolbarBackground(GamePalette.panel, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
         .background(GamePalette.background.ignoresSafeArea())
         .onChange(of: game.isComplete) { _, complete in
             if complete { showingClear = true }
@@ -326,8 +324,8 @@ struct GameRootView: View {
     }
 }
 
-// A single layout owner is used by every tab. It measures the actual space
-// supplied by TabView, fills that viewport, and scrolls only on overflow.
+// Each tab owns a scroll viewport. The system tab bar remains native;
+// the bottom inset keeps the last controls out of the iOS 26 floating tab bar.
 private struct FullScreenScroll<Content: View>: View {
     private let content: Content
 
@@ -336,20 +334,26 @@ private struct FullScreenScroll<Content: View>: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                content
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 15)
-                    .padding(.top, 10)
-                    .padding(.bottom, 14)
-                    .frame(minHeight: geometry.size.height, alignment: .top)
-            }
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .scrollIndicators(.hidden)
-            .background(GamePalette.background)
+        ScrollView {
+            content
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 15)
+                .padding(.top, 10)
+                .padding(.bottom, 18)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .background(GamePalette.background)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // iOS 26 presents the native tab bar as a floating overlay.
+            // Reserve its visual footprint so controls cannot sit beneath it.
+            if #available(iOS 26.0, *) {
+                Color.clear
+                    .frame(height: 76)
+                    .accessibilityHidden(true)
+            }
+        }
         .background(GamePalette.background.ignoresSafeArea())
     }
 }
