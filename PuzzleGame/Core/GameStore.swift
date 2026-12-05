@@ -65,7 +65,7 @@ final class GameStore: ObservableObject {
     func checkAnswer() {
         guard !solved, let mass = selectedMass, let distance = selectedDistance else { return }
         attempts += 1
-        if mass == puzzle.answerMass && distance == puzzle.answerDistance {
+        if mass * distance == puzzle.targetMoment {
             solved = true
             records.insert(PuzzleRecord(id: UUID(), level: level, attempts: attempts, date: Date()), at: 0)
             records = Array(records.prefix(100))
