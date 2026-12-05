@@ -35,11 +35,10 @@ struct GameRootView: View {
             }
             .tag(2)
         }
-        .tint(GamePalette.orange)
-        .toolbarBackground(GamePalette.background, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(GamePalette.background.ignoresSafeArea())
+        .toolbar(.visible, for: .tabBar)
+        .tint(GamePalette.orange)
         .preferredColorScheme(.dark)
     }
 }
@@ -48,63 +47,40 @@ struct GameRootView: View {
 
 private struct GameLayoutScreen: View {
     var body: some View {
-        GeometryReader { geometry in
-            let availableHeight = geometry.size.height
-            let compact = availableHeight < 680
-
-            // Each section receives a deliberate height. No minimum-height
-            // Spacer is allowed to push the content outside the safe area.
-            let sceneHeight = min(max(availableHeight * 0.255, compact ? 138 : 160), compact ? 172 : 205)
-            let headerHeight: CGFloat = 46
-            let progressHeight: CGFloat = 24
-            let momentHeight: CGFloat = compact ? 56 : 64
-            let placementHeight: CGFloat = compact ? 98 : 108
-            let trayHeight: CGFloat = compact ? 76 : 84
-            let footerHeight: CGFloat = 34
-
-            VStack(spacing: 0) {
+        // Match StudyAI's native SwiftUI layout model:
+        // the system owns safe areas; only the background extends behind them.
+        // Content remains in normal document flow and scrolls when the available
+        // height is smaller than the complete puzzle layout.
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 12) {
                 header
-                    .frame(height: headerHeight)
-
-                Spacer(minLength: 0)
+                    .frame(height: 46)
 
                 stageProgress
-                    .frame(height: progressHeight)
-
-                Spacer(minLength: 0)
+                    .frame(height: 24)
 
                 balanceScene
-                    .frame(height: sceneHeight)
-
-                Spacer(minLength: 0)
+                    .frame(height: 210)
 
                 momentPanel
-                    .frame(height: momentHeight)
+                    .frame(minHeight: 64)
 
-                Spacer(minLength: 0)
+                placementPanel(compact: false)
+                    .frame(minHeight: 108)
 
-                placementPanel(compact: compact)
-                    .frame(height: placementHeight)
-
-                Spacer(minLength: 0)
-
-                weightTray(compact: compact)
-                    .frame(height: trayHeight)
-
-                Spacer(minLength: 0)
+                weightTray(compact: false)
+                    .frame(minHeight: 84)
 
                 footerControl
-                    .frame(height: footerHeight)
+                    .frame(height: 34)
             }
             .padding(.horizontal, 16)
-            .padding(.top, compact ? 5 : 8)
-            .padding(.bottom, compact ? 4 : 7)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
             .frame(maxWidth: 480)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(GamePalette.background)
+            .frame(maxWidth: .infinity)
         }
-        // GeometryReader measures the TabView's actual content area.
-        // Only the background extends behind the system safe areas.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(GamePalette.background.ignoresSafeArea())
     }
 
@@ -427,9 +403,7 @@ private struct PlaceholderLayoutScreen: View {
     let subtitle: String
 
     var body: some View {
-        GeometryReader { geometry in
-            let compact = geometry.size.height < 680
-
+        ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 11) {
                     Image(systemName: symbol)
@@ -451,7 +425,7 @@ private struct PlaceholderLayoutScreen: View {
 
                 RoundedRectangle(cornerRadius: 21, style: .continuous)
                     .fill(GamePalette.panel)
-                    .frame(height: min(geometry.size.height * 0.27, compact ? 170 : 205))
+                    .frame(height: 190)
                     .overlay {
                         VStack(spacing: 9) {
                             Image(systemName: symbol)
@@ -462,15 +436,14 @@ private struct PlaceholderLayoutScreen: View {
                                 .foregroundStyle(.white)
                         }
                     }
-
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, 18)
-            .padding(.top, compact ? 8 : 16)
-            .frame(maxWidth: 480, maxHeight: .infinity, alignment: .topLeading)
-            .frame(maxWidth: .infinity)
-            .background(GamePalette.background)
+            .padding(.top, 12)
+            .padding(.bottom, 20)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(GamePalette.background.ignoresSafeArea())
     }
 }
