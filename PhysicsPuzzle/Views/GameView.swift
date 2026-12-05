@@ -171,7 +171,7 @@ struct GameView: View {
             }
             return placeWeight(id: weightID, on: side, distance: distance)
         }
-        .draggable(placed.first?.weight.id.uuidString ?? "")
+        .modifier(ConditionalSlotDrag(weightID: placed.first?.weight.id))
         .accessibilityLabel("\(side.title)側、距離\(distance)。重りをドラッグして配置・移動")
     }
 
@@ -293,6 +293,19 @@ struct GameView: View {
         resetPuzzle()
         puzzle = PuzzleGenerator.make(level: level)
         selectedTab = 0
+    }
+}
+
+private struct ConditionalSlotDrag: ViewModifier {
+    let weightID: UUID?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let weightID {
+            content.draggable(weightID.uuidString)
+        } else {
+            content
+        }
     }
 }
 
