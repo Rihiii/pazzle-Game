@@ -171,13 +171,11 @@ struct GameView: View {
             }
             return placeWeight(id: weightID, on: side, distance: distance)
         }
-        .modifier(ConditionalSlotDrag(weightID: placed.first?.weight.id))
         .accessibilityLabel("\(side.title)側、距離\(distance)。重りをドラッグして配置・移動")
     }
 
     private func slotButtonLabel(placed: [WeightPlacement], distance: Int) -> some View {
         let isEmpty = placed.isEmpty
-        let massText = placed.map { String($0.weight.mass) }.joined(separator: " + ")
         let backgroundColor: Color = isEmpty
             ? Color(uiColor: .tertiarySystemFill)
             : .teal
@@ -189,11 +187,14 @@ struct GameView: View {
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
             } else {
-                Text(massText)
-                    .font(.caption2.bold())
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
+                ForEach(placed) { placement in
+                    Text(String(placement.weight.mass))
+                        .font(.caption2.bold())
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .draggable(placement.weight.id.uuidString)
+                }
             }
 
             Text("距離 \(distance)")
@@ -293,19 +294,6 @@ struct GameView: View {
         resetPuzzle()
         puzzle = PuzzleGenerator.make(level: level)
         selectedTab = 0
-    }
-}
-
-private struct ConditionalSlotDrag: ViewModifier {
-    let weightID: UUID?
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if let weightID {
-            content.draggable(weightID.uuidString)
-        } else {
-            content
-        }
     }
 }
 
