@@ -31,7 +31,7 @@ jobs:
 
       - name: Build and launch on iPhone 17 Pro Simulator
         run: |
-          DEVICE_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro \\(/ {print $2; exit}')"
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro [(]/ {print $2; exit}')"
           test -n "$DEVICE_ID"
           xcodebuild \
             -project PuzzleGame.xcodeproj \
@@ -52,7 +52,7 @@ jobs:
           xcrun simctl io "$DEVICE_ID" screenshot verification/PuzzleGame-iPhone17Pro.png
 
           # Also capture the compact iPhone 13 mini when this Xcode runtime provides it.
-          SMALL_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 13 mini \\(/ {print $2; exit}')"
+          SMALL_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 13 mini [(]/ {print $2; exit}')"
           if [ -n "$SMALL_ID" ]; then
             xcrun simctl boot "$SMALL_ID" || true
             xcrun simctl bootstatus "$SMALL_ID" -b
