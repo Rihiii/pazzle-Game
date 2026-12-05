@@ -17,10 +17,11 @@ struct GameRootView: View {
                 .tabItem { Label("記録", systemImage: "trophy.fill") }
                 .tag(2)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(GamePalette.orange)
         .toolbarBackground(GamePalette.panel, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .background(GamePalette.background)
+        .background(GamePalette.background.ignoresSafeArea())
         .onChange(of: game.isComplete) { _, complete in
             if complete { showingClear = true }
         }
@@ -35,13 +36,15 @@ struct GameRootView: View {
         }
     }
 
+    // Each tab receives the full height offered by TabView. Scrolling is only
+    // enabled when its content is genuinely taller than that viewport.
     private var gamePage: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                header
+        FullScreenScroll {
+            VStack(spacing: 13) {
+                gameHeader
                 objectiveCard
                 BeamView(left: game.leftMoment, right: game.rightMoment)
-                HStack(spacing: 10) {
+                HStack(spacing: 9) {
                     MomentCard(name: "LEFT MOMENT", value: game.leftMoment, tint: GamePalette.blue)
                     MomentCard(name: "RIGHT MOMENT", value: game.rightMoment, tint: GamePalette.orange)
                 }
@@ -52,91 +55,86 @@ struct GameRootView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
+                        .padding(.vertical, 13)
                         .background(GamePalette.card, in: RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
             }
             .frame(maxWidth: 540)
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 24)
         }
-        .scrollIndicators(.hidden)
-        .background(GamePalette.background.ignoresSafeArea())
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
+    private var gameHeader: some View {
+        HStack(spacing: 11) {
             Image(systemName: "scale.3d")
-                .font(.system(size: 23, weight: .bold))
+                .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(GamePalette.orange)
-                .frame(width: 48, height: 48)
-                .background(GamePalette.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 15))
+                .frame(width: 45, height: 45)
+                .background(GamePalette.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
             VStack(alignment: .leading, spacing: 3) {
                 Text("PHYSICS PUZZLE")
-                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                    .tracking(1.8)
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .tracking(1.7)
                     .foregroundStyle(GamePalette.muted)
                 Text("天秤のバランス")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
             }
-            Spacer()
-            VStack(spacing: 2) {
+            Spacer(minLength: 8)
+            VStack(spacing: 1) {
                 Text("STAGE")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(GamePalette.muted)
                 Text(String(format: "%02d", game.stage.number))
-                    .font(.system(size: 23, weight: .black, design: .rounded).monospacedDigit())
+                    .font(.system(size: 21, weight: .black, design: .rounded).monospacedDigit())
                     .foregroundStyle(GamePalette.orange)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 11))
         }
     }
 
     private var objectiveCard: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: "scope")
-                .font(.system(size: 21, weight: .semibold))
+                .font(.system(size: 19, weight: .semibold))
                 .foregroundStyle(GamePalette.orange)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("左右のモーメントをそろえよう")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.white)
                 Text("重さ × 支点からの距離")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(GamePalette.muted)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("差")
-                    .font(.system(size: 10))
-                    .foregroundStyle(GamePalette.muted)
-                Text("\(game.difference)")
-                    .font(.system(size: 22, weight: .black, design: .rounded).monospacedDigit())
-                    .foregroundStyle(game.difference == 0 ? GamePalette.green : .white)
-            }
-        }
-        .padding(14)
-        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 17))
-    }
-
-    private var placementBoard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("重りを置く位置")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                Spacer()
-                Text(game.selectedWeightID == nil ? "重りを選択してください" : "距離をタップ")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(GamePalette.muted)
             }
-            HStack(alignment: .top, spacing: 9) {
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text("差")
+                    .font(.system(size: 9))
+                    .foregroundStyle(GamePalette.muted)
+                Text("\(game.difference)")
+                    .font(.system(size: 20, weight: .black, design: .rounded).monospacedDigit())
+                    .foregroundStyle(game.difference == 0 ? GamePalette.green : .white)
+            }
+        }
+        .padding(12)
+        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+    }
+
+    private var placementBoard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("重りを置く位置")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(game.selectedWeightID == nil ? "重りを選択" : "距離をタップ")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(GamePalette.muted)
+            }
+            HStack(alignment: .top, spacing: 8) {
                 positionColumn(.left)
                 positionColumn(.right)
             }
@@ -145,75 +143,75 @@ struct GameRootView: View {
 
     private func positionColumn(_ side: BeamSide) -> some View {
         let tint = side == .left ? GamePalette.blue : GamePalette.orange
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 6) {
             Text(side.title)
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .tracking(1.2)
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
+                .tracking(1.1)
                 .foregroundStyle(tint)
             ForEach(game.stage.distances.reversed(), id: \.self) { distance in
                 let items = game.placed.filter { $0.side == side && $0.distance == distance }
                 Button {
                     game.place(on: side, distance: distance)
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3) {
                         Text("距離 \(distance)")
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(GamePalette.muted)
                         Spacer(minLength: 1)
                         Text(items.isEmpty ? "＋" : items.map { "\($0.weight.mass)" }.joined(separator: " + "))
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.65)
                     }
-                    .padding(.horizontal, 9)
-                    .frame(minHeight: 40)
-                    .background(GamePalette.card, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(tint.opacity(0.25), lineWidth: 1))
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 36)
+                    .background(GamePalette.card, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(tint.opacity(0.25), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(10)
+        .padding(9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var weightShelf: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("手元の重り")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer()
                 Text("残り \(game.remainingWeights.count) 個")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(GamePalette.muted)
             }
             if game.remainingWeights.isEmpty {
                 Text("すべて配置しました")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(GamePalette.green)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 10)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 7)], spacing: 7) {
                     ForEach(game.remainingWeights) { weight in
                         Button {
                             game.select(weight)
                         } label: {
-                            VStack(spacing: 6) {
+                            VStack(spacing: 5) {
                                 Image(systemName: "scalemass.fill")
-                                    .font(.system(size: 17, weight: .semibold))
+                                    .font(.system(size: 15, weight: .semibold))
                                 Text("\(weight.mass) kg")
-                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
                             }
                             .foregroundStyle(game.selectedWeightID == weight.id ? GamePalette.background : .white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, 10)
                             .background(
                                 game.selectedWeightID == weight.id ? GamePalette.orange : GamePalette.card,
-                                in: RoundedRectangle(cornerRadius: 12)
+                                in: RoundedRectangle(cornerRadius: 11)
                             )
                         }
                         .buttonStyle(.plain)
@@ -221,8 +219,8 @@ struct GameRootView: View {
                 }
             }
         }
-        .padding(13)
-        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 17))
+        .padding(11)
+        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 15))
     }
 
     private var hintsPage: some View {
@@ -232,10 +230,10 @@ struct GameRootView: View {
             "左右の合計値を見て、差が小さくなる置き方を探しましょう。",
             "すべての重りを配置し、左右の合計が一致すればクリアです。"
         ]
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+        return FullScreenScroll {
+            VStack(alignment: .leading, spacing: 16) {
                 pageTitle(kicker: "HOW TO SOLVE", title: "ヒント", subtitle: "考え方を順番に確認しよう")
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 13) {
                     Text("STEP 0\(game.hintStep + 1)")
                         .font(.system(size: 10, weight: .heavy, design: .rounded))
                         .tracking(1.5)
@@ -245,7 +243,7 @@ struct GameRootView: View {
                         .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(20)
+                .padding(19)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 18))
                 Button {
@@ -255,51 +253,43 @@ struct GameRootView: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(GamePalette.background)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
+                        .padding(.vertical, 14)
                         .background(GamePalette.orange, in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain)
             }
             .frame(maxWidth: 540)
             .frame(maxWidth: .infinity)
-            .padding(18)
-            .padding(.top, 14)
         }
-        .scrollIndicators(.hidden)
-        .background(GamePalette.background.ignoresSafeArea())
     }
 
     private var recordsPage: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
+        FullScreenScroll {
+            VStack(alignment: .leading, spacing: 15) {
                 pageTitle(kicker: "YOUR PROGRESS", title: "プレイ記録", subtitle: "これまでの挑戦")
-                VStack(spacing: 8) {
+                VStack(spacing: 7) {
                     Image(systemName: "trophy.fill")
-                        .font(.system(size: 34))
+                        .font(.system(size: 32))
                         .foregroundStyle(GamePalette.orange)
                     Text("BEST STAGE")
-                        .font(.system(size: 10, weight: .heavy, design: .rounded))
+                        .font(.system(size: 9, weight: .heavy, design: .rounded))
                         .tracking(1.5)
                         .foregroundStyle(GamePalette.muted)
                     Text(String(format: "%02d", game.bestStage))
-                        .font(.system(size: 45, weight: .black, design: .rounded).monospacedDigit())
+                        .font(.system(size: 43, weight: .black, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 28)
-                .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 19))
-                HStack(spacing: 10) {
+                .padding(.vertical, 25)
+                .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+                HStack(spacing: 9) {
                     statCard(title: "CURRENT", value: "\(game.stage.number)", caption: "STAGE")
                     statCard(title: "CLEARED", value: "\(game.clearedStages)", caption: "PUZZLES")
                 }
             }
             .frame(maxWidth: 540)
             .frame(maxWidth: .infinity)
-            .padding(18)
-            .padding(.top, 14)
         }
-        .scrollIndicators(.hidden)
-        .background(GamePalette.background.ignoresSafeArea())
     }
 
     private func pageTitle(kicker: String, title: String, subtitle: String) -> some View {
@@ -315,22 +305,51 @@ struct GameRootView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(GamePalette.muted)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func statCard(title: String, value: String, caption: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             Text(title)
-                .font(.system(size: 10, weight: .heavy))
+                .font(.system(size: 9, weight: .heavy))
                 .foregroundStyle(GamePalette.muted)
             Text(value)
-                .font(.system(size: 28, weight: .black, design: .rounded).monospacedDigit())
+                .font(.system(size: 27, weight: .black, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white)
             Text(caption)
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(GamePalette.orange)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(15)
-        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+        .padding(14)
+        .background(GamePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+    }
+}
+
+// A single layout owner is used by every tab. It measures the actual space
+// supplied by TabView, fills that viewport, and scrolls only on overflow.
+private struct FullScreenScroll<Content: View>: View {
+    private let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: geometry.size.height, alignment: .top)
+                    .padding(.horizontal, 15)
+                    .padding(.top, 10)
+                    .padding(.bottom, 14)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .scrollIndicators(.hidden)
+            .background(GamePalette.background)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GamePalette.background.ignoresSafeArea())
     }
 }
