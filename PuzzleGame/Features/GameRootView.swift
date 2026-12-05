@@ -61,26 +61,37 @@ private struct GameLayoutScreen: View {
             let placementHeight: CGFloat = compact ? 98 : 108
             let trayHeight: CGFloat = compact ? 76 : 84
             let footerHeight: CGFloat = 34
-            let sectionGap: CGFloat = compact ? 6 : 8
 
-            VStack(spacing: sectionGap) {
+            VStack(spacing: 0) {
                 header
                     .frame(height: headerHeight)
+
+                Spacer(minLength: 0)
 
                 stageProgress
                     .frame(height: progressHeight)
 
+                Spacer(minLength: 0)
+
                 balanceScene
                     .frame(height: sceneHeight)
+
+                Spacer(minLength: 0)
 
                 momentPanel
                     .frame(height: momentHeight)
 
+                Spacer(minLength: 0)
+
                 placementPanel(compact: compact)
                     .frame(height: placementHeight)
 
+                Spacer(minLength: 0)
+
                 weightTray(compact: compact)
                     .frame(height: trayHeight)
+
+                Spacer(minLength: 0)
 
                 footerControl
                     .frame(height: footerHeight)
