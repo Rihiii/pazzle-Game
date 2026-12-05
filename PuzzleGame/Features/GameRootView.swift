@@ -20,6 +20,10 @@ struct GameRootView: View {
         // Keep the native tab container expanded to the full available window.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(GamePalette.orange)
+        // Make the native tab bar's background continuous through the home-indicator area.
+        .toolbarBackground(GamePalette.background, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .toolbarColorScheme(.dark, for: .tabBar)
         .background(GamePalette.background.ignoresSafeArea())
         .onChange(of: game.isComplete) { _, complete in
             if complete { showingClear = true }
@@ -370,8 +374,10 @@ private struct FullScreenScroll<Content: View>: View {
                 content(geometry.size.height)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 14)
-                    .padding(.top, 9)
-                    .padding(.bottom, 10)
+                    // The scroll view already begins at the safe-area boundary.
+                    // Avoid adding a second artificial gap above the header or below content.
+                    .padding(.top, 0)
+                    .padding(.bottom, 0)
                     .frame(minHeight: geometry.size.height, alignment: .top)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
