@@ -4,7 +4,7 @@ import SwiftUI
 struct PuzzleGameApp: App {
     var body: some Scene {
         WindowGroup {
-            GameRootView()
+            ScreenViewportRootView()
                 .preferredColorScheme(.dark)
         }
     }
