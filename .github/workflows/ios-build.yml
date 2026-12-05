@@ -1,7 +1,12 @@
 name: iOS Build
 
 on:
-  # Builds are intentionally manual-only until layout review is complete.
+  push:
+    branches: [main]
+    paths:
+      - 'PhysicsPuzzle/**'
+      - 'PhysicsPuzzle.xcodeproj/**'
+      - '.github/workflows/ios-build.yml'
   workflow_dispatch:
 
 jobs:
