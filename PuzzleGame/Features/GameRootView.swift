@@ -17,6 +17,8 @@ struct GameRootView: View {
                 .tabItem { Label("記録", systemImage: "trophy.fill") }
                 .tag(2)
         }
+        // Keep the native tab container expanded to the full available window.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tint(GamePalette.orange)
         .background(GamePalette.background.ignoresSafeArea())
         .onChange(of: game.isComplete) { _, complete in
@@ -40,8 +42,7 @@ struct GameRootView: View {
             VStack(spacing: viewport < 700 ? 7 : 9) {
                 gameHeader
                 BeamView(left: game.leftMoment, right: game.rightMoment)
-                    .frame(height: 92)
-                    .clipped()
+                    .frame(maxWidth: .infinity)
                 balanceSummary
                 placementBoard
                 weightShelf
@@ -373,7 +374,7 @@ private struct FullScreenScroll<Content: View>: View {
                     .padding(.bottom, 10)
                     .frame(minHeight: geometry.size.height, alignment: .top)
             }
-            .frame(width: geometry.size.width, height: geometry.size.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .background(GamePalette.background)
