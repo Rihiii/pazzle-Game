@@ -12,8 +12,8 @@ SwiftUIで開発する、オフライン対応の物理パズルゲームです�
 - ネットワーク通信・AI API不要
 
 ## 開発環境
-- Xcode 16以降
-- iOS 17以降
+- Xcode 26（GitHub Actionsのビルド環境）
+- iOS 18以降（アプリのDeployment Target）
 
 ## ビルド
 GitHub Actions の iOS Build ワークフローで、iOS Simulator向けビルドとiPhone実機向け unsigned IPA を生成します。生成物は `PhysicsPuzzle-unsigned-IPA` というArtifactから取得できます。unsigned IPAはAltStore等で署名してからiPhoneにインストールしてください。
