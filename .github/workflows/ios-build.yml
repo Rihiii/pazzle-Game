@@ -1,8 +1,7 @@
 name: iOS Build
 
 on:
-  push:
-    branches: [main]
+  # Builds are intentionally manual-only until layout review is complete.
   workflow_dispatch:
 
 jobs:
