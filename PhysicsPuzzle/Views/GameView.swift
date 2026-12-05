@@ -78,6 +78,7 @@ struct GameView: View {
             rightMoment: rightMoment,
             isSolved: isSolved,
             onPlace: placeWeight,
+            onRemove: removeWeight,
             onReset: resetPuzzle,
             onNewPuzzle: loadNewPuzzle
         )
@@ -134,6 +135,7 @@ private struct ChallengeTab: View {
     let rightMoment: Int
     let isSolved: Bool
     let onPlace: (UUID, BeamSide, Int) -> Void
+    let onRemove: (UUID) -> Void
     let onReset: () -> Void
     let onNewPuzzle: () -> Void
 
@@ -249,10 +251,10 @@ private struct ChallengeTab: View {
             HStack(alignment: .top, spacing: 10) {
                 SidePanel(side: .left, distances: puzzle.slotDistances,
                           placements: placements, selectedWeightID: selectedWeightID,
-                          onPlace: onPlace, onRemove: removePlacement)
+                          onPlace: onPlace, onRemove: onRemove)
                 SidePanel(side: .right, distances: puzzle.slotDistances,
                           placements: placements, selectedWeightID: selectedWeightID,
-                          onPlace: onPlace, onRemove: removePlacement)
+                          onPlace: onPlace, onRemove: onRemove)
             }
         }
     }
@@ -328,15 +330,8 @@ private struct ChallengeTab: View {
         }
     }
 
-    private func removePlacement(_ id: UUID) {
-        // Removing a placed weight returns it to the tray.
-        NotificationCenter.default.post(name: .removePuzzleWeight, object: id)
-    }
 }
 
-private extension Notification.Name {
-    static let removePuzzleWeight = Notification.Name("removePuzzleWeight")
-}
 
 private struct SidePanel: View {
     let side: BeamSide
