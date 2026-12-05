@@ -340,10 +340,10 @@ private struct FullScreenScroll<Content: View>: View {
             ScrollView {
                 content
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: geometry.size.height, alignment: .top)
                     .padding(.horizontal, 15)
                     .padding(.top, 10)
                     .padding(.bottom, 14)
+                    .frame(minHeight: geometry.size.height, alignment: .top)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .scrollIndicators(.hidden)
