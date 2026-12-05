@@ -1,28 +1,19 @@
-# Physics Puzzle
+# Physics Puzzle — Fresh SwiftUI implementation
 
-SwiftUIで開発する、オフライン対応の物理パズルゲームです。
+This repository contains a newly implemented native SwiftUI balance puzzle game.
 
-## 現在の実装
-- Swift / SwiftUI によるネイティブiOSアプリ
-- 天秤の左右に重りをドラッグ＆ドロップ、またはタップで配置
-- モーメント（質量 × 支点からの距離）によるバランス判定
-- 「解く」「ヒント」「スコア」のネイティブタブ
-- 段階的ヒント、左右のモーメント表示
-- 最高到達レベル・クリア数の端末内保存
-- ネットワーク通信・AI API不要
+## Implementation boundary
+- The app source is newly authored in `PuzzleGame/PuzzleGame.swift`.
+- Previous app source files and the previous view/model/physics implementation are removed from the Xcode target and repository.
+- The Xcode project shell retains the existing bundle identifier so this replacement can be installed as an update to the same app identity.
+- GitHub Actions remains the build and unsigned IPA packaging environment; it does not participate in app layout.
 
-## 開発環境
-- Xcode 26（GitHub Actionsのビルド環境）
-- iOS 18以降（アプリのDeployment Target）
+## Game
+- Place each weight on a distance slot on the left or right side.
+- Moment = mass × distance.
+- Complete the round when all weights are placed and left/right moments match.
+- Includes game, hints, and records tabs.
+- Progress is stored locally with AppStorage.
 
-## ビルド
-GitHub Actions の iOS Build ワークフローで、iOS Simulator向けビルドとiPhone実機向け unsigned IPA を生成します。生成物は `PhysicsPuzzle-unsigned-IPA` というArtifactから取得できます。unsigned IPAはAltStore等で署名してからiPhoneにインストールしてください。
-
-## 今後の開発
-1. 重りの取り外し・置き直し操作
-2. 問題の全解探索と一意解チェック
-3. 複数天秤を連結する仕組み
-4. 滑車・てこ・斜面・歯車・バネ・浮力
-5. 物理演出とステージ進行の拡張
-
-現段階の問題生成は、等しい質量のペアを反対側の同じ距離に置くことで、必ず釣り合う配置を持つ問題を作ります。解答の一意性はまだ保証していません。
+## Build
+GitHub Actions builds the iOS Simulator target and an unsigned iPhone IPA with Xcode 26. Install the IPA only after signing it with AltStore or another supported signing method.
