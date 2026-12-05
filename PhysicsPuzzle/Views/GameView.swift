@@ -52,14 +52,7 @@ struct GameView: View {
 
     private var puzzleScreen: some View {
         NavigationStack {
-            ZStack {
-                // The SwiftUI screen owns its background edge-to-edge.
-                // UIHostingController's UIKit background is kept clear below,
-                // so no systemBackground bands appear above/below the content.
-                Color(uiColor: .systemGroupedBackground)
-                    .ignoresSafeArea(.container, edges: .all)
-
-                ScrollView(.vertical) {
+            ScrollView(.vertical) {
                     VStack(spacing: 10) {
                         balanceBoard
                         momentCard
@@ -81,12 +74,10 @@ struct GameView: View {
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .padding(.bottom, 16)
+                    .padding(.top, 0)
+                    .padding(.bottom, 8)
                 }
                 .scrollIndicators(.hidden)
-                .background(Color.clear)
-            }
             .navigationTitle("LEVEL \(level)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
@@ -100,7 +91,6 @@ struct GameView: View {
                 }
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea(.container, edges: .all))
     }
 
     private var balanceBoard: some View {
@@ -347,8 +337,8 @@ private final class PhysicsPuzzleNativeTabController: UITabBarController, UITabB
     private func installTabs() {
         let controllers = tabItems.map { item -> UIViewController in
             let host = UIHostingController(rootView: item.content)
-            host.view.backgroundColor = .clear
-            host.view.isOpaque = false
+            host.view.backgroundColor = .systemGroupedBackground
+            host.view.isOpaque = true
             host.tabBarItem = UITabBarItem(
                 title: item.title,
                 image: UIImage(systemName: item.symbol),
@@ -366,8 +356,8 @@ private final class PhysicsPuzzleNativeTabController: UITabBarController, UITabB
         for (index, item) in tabs.enumerated() where controllers.indices.contains(index) {
             guard let host = controllers[index] as? UIHostingController<AnyView> else { continue }
             host.rootView = item.content
-            host.view.backgroundColor = .clear
-            host.view.isOpaque = false
+            host.view.backgroundColor = .systemGroupedBackground
+            host.view.isOpaque = true
             host.tabBarItem.title = item.title
             host.tabBarItem.image = UIImage(systemName: item.symbol)
             host.tabBarItem.selectedImage = UIImage(systemName: item.symbol)
