@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Game state
+// MARK: - App
 
 struct GameView: View {
     @AppStorage("physicsPuzzle.highestLevel") private var highestLevel = 1
@@ -34,45 +34,28 @@ struct GameView: View {
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            ChallengeScreen(
-                level: level,
-                puzzle: puzzle,
-                placements: placements,
-                remainingWeights: remainingWeights,
-                selectedWeightID: $selectedWeightID,
-                leftMoment: leftMoment,
-                rightMoment: rightMoment,
-                isSolved: isSolved,
-                onPlace: placeWeight,
-                onMove: moveWeight,
-                onRemove: removeWeight,
-                onReset: resetPuzzle,
-                onNewPuzzle: loadNewPuzzle
-            )
-            .tabItem { Label("チャレンジ", systemImage: "scope") }
-            .tag(0)
+            challengeTab
+                .tabItem { Label("チャレンジ", systemImage: "scope") }
+                .tag(0)
 
-            HintScreen(
-                level: level,
-                leftMoment: leftMoment,
-                rightMoment: rightMoment,
-                remainingCount: remainingWeights.count,
-                hintStep: $hintStep
-            )
-            .tabItem { Label("ヒント", systemImage: "lightbulb") }
-            .tag(1)
+            HintTab(level: level, leftMoment: leftMoment, rightMoment: rightMoment,
+                    remainingCount: remainingWeights.count, hintStep: $hintStep)
+                .tabItem { Label("ヒント", systemImage: "lightbulb") }
+                .tag(1)
 
-            RecordScreen(level: level, highestLevel: highestLevel, clearedCount: clearedCount)
-                .tabItem { Label("記録", systemImage: "chart.bar") }
+            RecordTab(level: level, highestLevel: highestLevel, clearedCount: clearedCount)
+                .tabItem { Label("記録", systemImage: "chart.bar.fill") }
                 .tag(2)
         }
-        .tint(StudioTheme.ink)
-        .preferredColorScheme(.light)
-        .alert("クリア！", isPresented: $showSuccess) {
+        .tint(PuzzleStyle.accent)
+        .toolbarBackground(PuzzleStyle.surface, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .preferredColorScheme(.dark)
+        .alert("ステージクリア！", isPresented: $showSuccess) {
             Button("次のステージへ", action: advanceLevel)
-            Button("このまま続ける", role: .cancel) { }
+            Button("続ける", role: .cancel) { }
         } message: {
-            Text("左右のモーメントが一致しました。ステージ \(level) をクリアしました！")
+            Text("左右のモーメントが一致しました。")
         }
         .onChange(of: isSolved) { _, solved in
             if solved { showSuccess = true }
@@ -84,36 +67,39 @@ struct GameView: View {
         }
     }
 
-    @discardableResult
-    private func placeWeight(id: UUID, on side: BeamSide, distance: Int) -> Bool {
-        guard let weight = remainingWeights.first(where: { $0.id == id }) else { return false }
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
+    private var challengeTab: some View {
+        ChallengeTab(
+            level: level,
+            puzzle: puzzle,
+            placements: placements,
+            remainingWeights: remainingWeights,
+            selectedWeightID: $selectedWeightID,
+            leftMoment: leftMoment,
+            rightMoment: rightMoment,
+            isSolved: isSolved,
+            onPlace: placeWeight,
+            onReset: resetPuzzle,
+            onNewPuzzle: loadNewPuzzle
+        )
+    }
+
+    private func placeWeight(id: UUID, side: BeamSide, distance: Int) {
+        guard let weight = remainingWeights.first(where: { $0.id == id }) else { return }
+        withAnimation(.snappy(duration: 0.22)) {
             placements.append(WeightPlacement(weight: weight, side: side, distance: distance))
             selectedWeightID = nil
         }
-        return true
-    }
-
-    @discardableResult
-    private func moveWeight(id: UUID, to side: BeamSide, distance: Int) -> Bool {
-        guard let index = placements.firstIndex(where: { $0.weight.id == id }) else { return false }
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) {
-            let old = placements.remove(at: index)
-            placements.append(WeightPlacement(weight: old.weight, side: side, distance: distance))
-            selectedWeightID = nil
-        }
-        return true
     }
 
     private func removeWeight(id: UUID) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        withAnimation(.snappy(duration: 0.22)) {
             placements.removeAll { $0.weight.id == id }
             selectedWeightID = nil
         }
     }
 
     private func resetPuzzle() {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.easeInOut(duration: 0.18)) {
             placements.removeAll()
             selectedWeightID = nil
             hintStep = 0
@@ -136,9 +122,9 @@ struct GameView: View {
     }
 }
 
-// MARK: - Challenge screen
+// MARK: - Challenge
 
-private struct ChallengeScreen: View {
+private struct ChallengeTab: View {
     let level: Int
     let puzzle: BalancePuzzle
     let placements: [WeightPlacement]
@@ -147,617 +133,502 @@ private struct ChallengeScreen: View {
     let leftMoment: Int
     let rightMoment: Int
     let isSolved: Bool
-    let onPlace: (UUID, BeamSide, Int) -> Bool
-    let onMove: (UUID, BeamSide, Int) -> Bool
-    let onRemove: (UUID) -> Void
+    let onPlace: (UUID, BeamSide, Int) -> Void
     let onReset: () -> Void
     let onNewPuzzle: () -> Void
 
     private var difference: Int { abs(leftMoment - rightMoment) }
 
     var body: some View {
-        GeometryReader { proxy in
-            let compact = proxy.size.height < 740
-            ScrollView(.vertical) {
-                VStack(spacing: compact ? 13 : 18) {
-                    ChallengeHeader(level: level)
-                    MissionCard(isSolved: isSolved, difference: difference)
-                    ScaleIllustration(leftMoment: leftMoment, rightMoment: rightMoment, isSolved: isSolved)
-                        .frame(height: compact ? 148 : 174)
-                    MomentComparison(leftMoment: leftMoment, rightMoment: rightMoment)
-                    PlacementBoard(
-                        distances: puzzle.slotDistances,
-                        placements: placements,
-                        selectedWeightID: selectedWeightID,
-                        onPlace: onPlace,
-                        onMove: onMove,
-                        onRemove: onRemove
-                    )
-                    WeightShelf(weights: remainingWeights, selectedWeightID: $selectedWeightID)
-                    HStack(spacing: 10) {
-                        Button(action: onReset) {
-                            Label("リセット", systemImage: "arrow.counterclockwise")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(StudioSecondaryButtonStyle())
-
-                        Button(action: onNewPuzzle) {
-                            Label("新しい問題", systemImage: "shuffle")
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                        }
-                        .buttonStyle(StudioPrimaryButtonStyle())
-                    }
-                }
-                .padding(.horizontal, 18)
-                .padding(.top, 14)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 620)
-                .frame(maxWidth: .infinity)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                missionCard
+                BalanceBeam(leftMoment: leftMoment, rightMoment: rightMoment, isSolved: isSolved)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                momentSummary
+                placementSection
+                weightSection
+                actionButtons
             }
-            .scrollIndicators(.hidden)
-            .background(StudioTheme.canvas.ignoresSafeArea())
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 24)
         }
-        .background(StudioTheme.canvas.ignoresSafeArea())
+        .scrollIndicators(.hidden)
+        .background(PuzzleStyle.background.ignoresSafeArea())
     }
-}
 
-private struct ChallengeHeader: View {
-    let level: Int
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 15)
-                    .fill(StudioTheme.ink)
-                    .frame(width: 48, height: 48)
-                Image(systemName: "scalemass.fill")
-                    .font(.system(size: 21, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-
+    private var header: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "scalemass.fill")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(PuzzleStyle.accent)
+                .frame(width: 48, height: 48)
+                .background(PuzzleStyle.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 15))
             VStack(alignment: .leading, spacing: 3) {
                 Text("PHYSICS PUZZLE")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .tracking(2.1)
-                    .foregroundStyle(StudioTheme.secondaryText)
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .tracking(2)
+                    .foregroundStyle(PuzzleStyle.muted)
                 Text("バランスを完成させよう")
-                    .font(.system(size: 19, weight: .bold, design: .rounded))
-                    .foregroundStyle(StudioTheme.ink)
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .foregroundStyle(PuzzleStyle.text)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
             }
             Spacer(minLength: 4)
             VStack(spacing: 2) {
                 Text("STAGE")
-                    .font(.system(size: 8, weight: .black, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(StudioTheme.secondaryText)
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(1)
+                    .foregroundStyle(PuzzleStyle.muted)
                 Text(String(format: "%02d", level))
                     .font(.system(size: 23, weight: .black, design: .rounded).monospacedDigit())
-                    .foregroundStyle(StudioTheme.ink)
+                    .foregroundStyle(PuzzleStyle.accent)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(.white, in: RoundedRectangle(cornerRadius: 13))
+            .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 13))
         }
-        .padding(.vertical, 2)
     }
-}
 
-private struct MissionCard: View {
-    let isSolved: Bool
-    let difference: Int
-
-    var body: some View {
+    private var missionCard: some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(isSolved ? StudioTheme.green.opacity(0.15) : StudioTheme.orange.opacity(0.15))
-                    .frame(width: 39, height: 39)
-                Image(systemName: isSolved ? "checkmark" : "target")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(isSolved ? StudioTheme.green : StudioTheme.orange)
-            }
-            VStack(alignment: .leading, spacing: 3) {
+            Image(systemName: isSolved ? "checkmark.seal.fill" : "scope")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(isSolved ? PuzzleStyle.success : PuzzleStyle.accent)
+                .frame(width: 42, height: 42)
+                .background((isSolved ? PuzzleStyle.success : PuzzleStyle.accent).opacity(0.13),
+                            in: RoundedRectangle(cornerRadius: 13))
+            VStack(alignment: .leading, spacing: 4) {
                 Text(isSolved ? "ミッション達成" : "今回のミッション")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .foregroundStyle(StudioTheme.ink)
-                Text(isSolved ? "すべての重りを正しく配置しました" : "重さ × 距離 の左右合計を同じにしよう")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(StudioTheme.secondaryText)
-                    .lineLimit(2)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(PuzzleStyle.text)
+                Text(isSolved ? "すべての重りを配置しました" : "重さ × 距離 の左右合計を同じにしよう")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(PuzzleStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 2)
+            Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 2) {
                 Text("差")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(StudioTheme.secondaryText)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(PuzzleStyle.muted)
                 Text("\(difference)")
-                    .font(.system(size: 21, weight: .black, design: .rounded).monospacedDigit())
-                    .foregroundStyle(isSolved ? StudioTheme.green : StudioTheme.ink)
+                    .font(.system(size: 22, weight: .black, design: .rounded).monospacedDigit())
+                    .foregroundStyle(isSolved ? PuzzleStyle.success : PuzzleStyle.text)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .background(.white, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(StudioTheme.border, lineWidth: 1))
+        .padding(14)
+        .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(PuzzleStyle.outline, lineWidth: 1))
+    }
+
+    private var momentSummary: some View {
+        HStack(spacing: 10) {
+            MomentCard(title: "LEFT", subtitle: "左側", value: leftMoment, color: PuzzleStyle.blue)
+            MomentCard(title: "RIGHT", subtitle: "右側", value: rightMoment, color: PuzzleStyle.accent)
+        }
+    }
+
+    private var placementSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("重りを配置")
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundStyle(PuzzleStyle.text)
+                Spacer()
+                Text("場所をタップ")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(PuzzleStyle.muted)
+            }
+            HStack(alignment: .top, spacing: 10) {
+                SidePanel(side: .left, distances: puzzle.slotDistances,
+                          placements: placements, selectedWeightID: selectedWeightID,
+                          onPlace: onPlace, onRemove: removePlacement)
+                SidePanel(side: .right, distances: puzzle.slotDistances,
+                          placements: placements, selectedWeightID: selectedWeightID,
+                          onPlace: onPlace, onRemove: removePlacement)
+            }
+        }
+    }
+
+    private var weightSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("手元の重り")
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(PuzzleStyle.text)
+                Spacer()
+                Text("残り \(remainingWeights.count) 個")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(PuzzleStyle.muted)
+            }
+            if remainingWeights.isEmpty {
+                Text("すべての重りを配置しました")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(PuzzleStyle.success)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 15)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 8)], spacing: 8) {
+                    ForEach(remainingWeights) { weight in
+                        Button {
+                            withAnimation(.snappy(duration: 0.18)) {
+                                selectedWeightID = selectedWeightID == weight.id ? nil : weight.id
+                            }
+                        } label: {
+                            VStack(spacing: 5) {
+                                Image(systemName: "scalemass.fill")
+                                    .font(.system(size: 17, weight: .semibold))
+                                Text("\(weight.mass) kg")
+                                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                            }
+                            .foregroundStyle(selectedWeightID == weight.id ? PuzzleStyle.background : PuzzleStyle.text)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(selectedWeightID == weight.id ? PuzzleStyle.accent : PuzzleStyle.panel,
+                                        in: RoundedRectangle(cornerRadius: 13))
+                            .overlay(RoundedRectangle(cornerRadius: 13)
+                                .stroke(selectedWeightID == weight.id ? PuzzleStyle.accent : PuzzleStyle.outline, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if selectedWeightID != nil {
+                Text("配置したい側の距離ボタンをタップしてください")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(PuzzleStyle.accent)
+            }
+        }
+        .padding(14)
+        .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(PuzzleStyle.outline, lineWidth: 1))
+    }
+
+    private var actionButtons: some View {
+        HStack(spacing: 10) {
+            Button(action: onReset) {
+                Label("リセット", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            }
+            .buttonStyle(SecondaryPuzzleButton())
+            Button(action: onNewPuzzle) {
+                Label("新しい問題", systemImage: "shuffle")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+            }
+            .buttonStyle(PrimaryPuzzleButton())
+        }
+    }
+
+    private func removePlacement(_ id: UUID) {
+        // Removing a placed weight returns it to the tray.
+        NotificationCenter.default.post(name: .removePuzzleWeight, object: id)
     }
 }
 
-private struct ScaleIllustration: View {
+private extension Notification.Name {
+    static let removePuzzleWeight = Notification.Name("removePuzzleWeight")
+}
+
+private struct SidePanel: View {
+    let side: BeamSide
+    let distances: [Int]
+    let placements: [WeightPlacement]
+    let selectedWeightID: UUID?
+    let onPlace: (UUID, BeamSide, Int) -> Void
+    let onRemove: (UUID) -> Void
+
+    private var color: Color { side == .left ? PuzzleStyle.blue : PuzzleStyle.accent }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(side == .left ? "LEFT" : "RIGHT")
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .tracking(1)
+                    .foregroundStyle(color)
+            }
+            ForEach(distances.sorted(by: >), id: \.self) { distance in
+                slotButton(distance: distance)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(PuzzleStyle.outline, lineWidth: 1))
+    }
+
+    private func slotButton(distance: Int) -> some View {
+        let items = placements.filter { $0.side == side && $0.distance == distance }
+        return Button {
+            if let selectedWeightID {
+                onPlace(selectedWeightID, side, distance)
+            } else if let last = items.last {
+                onRemove(last.weight.id)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Text("×\(distance)")
+                    .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(PuzzleStyle.muted)
+                Spacer(minLength: 2)
+                if items.isEmpty {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(selectedWeightID == nil ? PuzzleStyle.muted : color)
+                } else {
+                    Text(items.map { "\($0.weight.mass)" }.joined(separator: " + "))
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .foregroundStyle(PuzzleStyle.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(minHeight: 37)
+            .background(PuzzleStyle.panel, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10)
+                .stroke(selectedWeightID == nil ? PuzzleStyle.outline : color.opacity(0.7), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct BalanceBeam: View {
     let leftMoment: Int
     let rightMoment: Int
     let isSolved: Bool
 
-    private var tilt: Double {
-        let delta = Double(rightMoment - leftMoment)
-        return max(-11, min(11, delta * 0.12))
+    private var angle: Double {
+        let difference = Double(rightMoment - leftMoment)
+        return max(-10, min(10, difference * 0.08))
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            ZStack {
-                Circle()
-                    .stroke(StudioTheme.border, lineWidth: 1)
-                    .frame(width: 150, height: 150)
-                    .overlay(Circle().stroke(StudioTheme.border.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 5])).padding(17))
-
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        Image(systemName: "scalemass.fill")
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(StudioTheme.blue)
-                            .frame(width: 38, height: 38)
-                            .background(StudioTheme.blue.opacity(0.13), in: Circle())
-                        Spacer()
-                        Image(systemName: "scalemass.fill")
-                            .font(.system(size: 19, weight: .bold))
-                            .foregroundStyle(StudioTheme.orange)
-                            .frame(width: 38, height: 38)
-                            .background(StudioTheme.orange.opacity(0.13), in: Circle())
-                    }
-                    .padding(.horizontal, 2)
-                    Capsule()
-                        .fill(StudioTheme.ink)
-                        .frame(height: 8)
-                        .overlay(alignment: .center) {
-                            Capsule().fill(StudioTheme.orange).frame(width: 34, height: 5)
-                        }
-                        .rotationEffect(.degrees(tilt))
-                        .animation(.spring(response: 0.48, dampingFraction: 0.72), value: tilt)
-                    TriangleStand()
-                        .fill(StudioTheme.orange)
-                        .frame(width: 34, height: 28)
-                        .offset(y: -1)
-                }
-                .frame(width: min(width * 0.82, 330))
-                .offset(y: 3)
-
-                VStack {
-                    Spacer()
-                    HStack(spacing: 5) {
-                        Circle().fill(isSolved ? StudioTheme.green : StudioTheme.orange).frame(width: 6, height: 6)
-                        Text(isSolved ? "PERFECT BALANCE" : "BALANCE IN PROGRESS")
-                            .font(.system(size: 8, weight: .black, design: .rounded))
-                            .tracking(1.2)
-                            .foregroundStyle(StudioTheme.secondaryText)
-                    }
-                }
-                .padding(.bottom, 1)
+        VStack(spacing: 10) {
+            HStack {
+                beamWeight(color: PuzzleStyle.blue, symbol: "L")
+                Spacer()
+                beamWeight(color: PuzzleStyle.accent, symbol: "R")
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 24)
+            ZStack {
+                Capsule()
+                    .fill(LinearGradient(colors: [PuzzleStyle.muted, PuzzleStyle.text], startPoint: .top, endPoint: .bottom))
+                    .frame(height: 9)
+                    .overlay(Circle().fill(PuzzleStyle.accent).frame(width: 17, height: 17))
+                    .rotationEffect(.degrees(angle))
+                    .animation(.spring(response: 0.4, dampingFraction: 0.75), value: angle)
+                TriangleShape()
+                    .fill(PuzzleStyle.accent)
+                    .frame(width: 34, height: 30)
+                    .offset(y: 18)
+            }
+            .padding(.horizontal, 12)
+            Text(isSolved ? "PERFECT BALANCE" : "BALANCE IN PROGRESS")
+                .font(.system(size: 9, weight: .heavy, design: .rounded))
+                .tracking(1.8)
+                .foregroundStyle(isSolved ? PuzzleStyle.success : PuzzleStyle.muted)
+                .padding(.top, 14)
         }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 20)
+        .background(PuzzleStyle.panel, in: RoundedRectangle(cornerRadius: 20))
+    }
+
+    private func beamWeight(color: Color, symbol: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: "scalemass.fill")
+                .font(.system(size: 23, weight: .semibold))
+            Text(symbol)
+                .font(.system(size: 9, weight: .black, design: .rounded))
+        }
+        .foregroundStyle(color)
+        .frame(width: 48, height: 48)
+        .background(color.opacity(0.13), in: Circle())
     }
 }
 
-private struct MomentComparison: View {
-    let leftMoment: Int
-    let rightMoment: Int
-
-    var body: some View {
-        HStack(spacing: 10) {
-            MomentTile(title: "LEFT", subtitle: "左側のモーメント", value: leftMoment, color: StudioTheme.blue)
-            MomentTile(title: "RIGHT", subtitle: "右側のモーメント", value: rightMoment, color: StudioTheme.orange)
-        }
-    }
-}
-
-private struct MomentTile: View {
+private struct MomentCard: View {
     let title: String
     let subtitle: String
     let value: Int
     let color: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 5) {
-                Circle().fill(color).frame(width: 6, height: 6)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 7, height: 7)
                 Text(title)
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .tracking(1.3)
+                    .font(.system(size: 10, weight: .heavy, design: .rounded))
+                    .tracking(1)
                     .foregroundStyle(color)
             }
             Text("\(value)")
                 .font(.system(size: 27, weight: .black, design: .rounded).monospacedDigit())
-                .foregroundStyle(StudioTheme.ink)
+                .foregroundStyle(PuzzleStyle.text)
                 .contentTransition(.numericText())
             Text(subtitle)
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(StudioTheme.secondaryText)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(PuzzleStyle.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 13)
-        .padding(.vertical, 11)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).stroke(StudioTheme.border, lineWidth: 1))
-    }
-}
-
-private struct PlacementBoard: View {
-    let distances: [Int]
-    let placements: [WeightPlacement]
-    let selectedWeightID: UUID?
-    let onPlace: (UUID, BeamSide, Int) -> Bool
-    let onMove: (UUID, BeamSide, Int) -> Bool
-    let onRemove: (UUID) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("重りのポジション")
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(StudioTheme.ink)
-                Spacer()
-                Text("タップ / ドラッグで配置")
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .foregroundStyle(StudioTheme.secondaryText)
-            }
-
-            HStack(alignment: .top, spacing: 9) {
-                SidePositionPanel(
-                    side: .left,
-                    distances: distances,
-                    placements: placements,
-                    selectedWeightID: selectedWeightID,
-                    onPlace: onPlace,
-                    onMove: onMove,
-                    onRemove: onRemove
-                )
-                SidePositionPanel(
-                    side: .right,
-                    distances: distances,
-                    placements: placements,
-                    selectedWeightID: selectedWeightID,
-                    onPlace: onPlace,
-                    onMove: onMove,
-                    onRemove: onRemove
-                )
-            }
-        }
-    }
-}
-
-private struct SidePositionPanel: View {
-    let side: BeamSide
-    let distances: [Int]
-    let placements: [WeightPlacement]
-    let selectedWeightID: UUID?
-    let onPlace: (UUID, BeamSide, Int) -> Bool
-    let onMove: (UUID, BeamSide, Int) -> Bool
-    let onRemove: (UUID) -> Void
-
-    private var accent: Color { side == .left ? StudioTheme.blue : StudioTheme.orange }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 5) {
-                Circle().fill(accent).frame(width: 7, height: 7)
-                Text(side == .left ? "LEFT SIDE" : "RIGHT SIDE")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .tracking(1)
-                    .foregroundStyle(accent)
-            }
-
-            ForEach(distances.sorted(by: >), id: \.self) { distance in
-                positionButton(distance: distance)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).stroke(StudioTheme.border, lineWidth: 1))
-    }
-
-    private func positionButton(distance: Int) -> some View {
-        let placed = placements.filter { $0.side == side && $0.distance == distance }
-        return Button {
-            if let id = selectedWeightID {
-                _ = onPlace(id, side, distance)
-            } else if let last = placed.last {
-                onRemove(last.weight.id)
-            }
-        } label: {
-            HStack(spacing: 5) {
-                Text("×\(distance)")
-                    .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(StudioTheme.secondaryText)
-                Spacer(minLength: 1)
-                if placed.isEmpty {
-                    Image(systemName: "plus")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(selectedWeightID == nil ? StudioTheme.secondaryText : accent)
-                } else {
-                    Text(placed.map { "\($0.weight.mass)" }.joined(separator: " + "))
-                        .font(.system(size: 11, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(StudioTheme.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.65)
-                }
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 37)
-            .background(placed.isEmpty ? StudioTheme.canvas : accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(placed.isEmpty ? StudioTheme.border : accent.opacity(0.35), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .dropDestination(for: String.self) { values, _ in
-            guard let raw = values.first, let id = UUID(uuidString: raw) else { return false }
-            if placements.contains(where: { $0.weight.id == id }) {
-                return onMove(id, side, distance)
-            }
-            return onPlace(id, side, distance)
-        }
-        .accessibilityLabel("\(side.title)側、距離\(distance)")
-    }
-}
-
-private struct WeightShelf: View {
-    let weights: [PuzzleWeight]
-    @Binding var selectedWeightID: UUID?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("WEIGHT COLLECTION")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .tracking(1.5)
-                    .foregroundStyle(StudioTheme.secondaryText)
-                Spacer()
-                Text("\(weights.count) 個のこり")
-                    .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(StudioTheme.ink)
-            }
-
-            if weights.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .foregroundStyle(StudioTheme.green)
-                    Text("すべて配置しました。左右の数値を確認しよう！")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(StudioTheme.ink)
-                }
-                .frame(maxWidth: .infinity, minHeight: 53)
-                .background(StudioTheme.green.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
-            } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 9) {
-                        ForEach(weights) { weight in
-                            let selected = selectedWeightID == weight.id
-                            Button {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.72)) {
-                                    selectedWeightID = selected ? nil : weight.id
-                                }
-                            } label: {
-                                VStack(spacing: 5) {
-                                    Image(systemName: "scalemass.fill")
-                                        .font(.system(size: 17, weight: .semibold))
-                                    Text("\(weight.mass) kg")
-                                        .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
-                                }
-                                .foregroundStyle(selected ? .white : StudioTheme.ink)
-                                .frame(width: 68, height: 63)
-                                .background(selected ? StudioTheme.ink : StudioTheme.canvas, in: RoundedRectangle(cornerRadius: 13))
-                                .overlay(RoundedRectangle(cornerRadius: 13).stroke(selected ? StudioTheme.ink : StudioTheme.border, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
-                            .draggable(weight.id.uuidString)
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
-                .scrollIndicators(.hidden)
-            }
-        }
         .padding(13)
-        .background(.white, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(StudioTheme.border, lineWidth: 1))
+        .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(PuzzleStyle.outline, lineWidth: 1))
     }
 }
 
-// MARK: - Hint and record screens
+// MARK: - Hints and records
 
-private struct HintScreen: View {
+private struct HintTab: View {
     let level: Int
     let leftMoment: Int
     let rightMoment: Int
     let remainingCount: Int
     @Binding var hintStep: Int
 
-    private var difference: Int { abs(leftMoment - rightMoment) }
-
-    private var hint: (String, String, String) {
-        switch hintStep {
-        case 0:
-            return ("まずは式を確認", "モーメントは「重さ × 支点からの距離」で求めます。左右それぞれの合計を同じにするのがゴールです。", "function")
-        case 1:
-            return ("左右の差を見よう", "画面の差の数字を確認しましょう。重りを置くたびに、どちら側のモーメントがどれだけ増えるかを考えます。", "arrow.left.arrow.right")
-        case 2:
-            return ("距離を変えてみよう", "同じ重さでも、支点から遠い場所に置くほどモーメントは大きくなります。重さだけでなく距離も調整しましょう。", "ruler")
-        default:
-            return ("最後のチェック", "現在の左右の差は \(difference) です。残り \(remainingCount) 個の重りを使って、左右を一致させましょう。", "checkmark.circle")
-        }
-    }
+    private let hints: [(String, String, String)] = [
+        ("式を確認しよう", "モーメントは「重さ × 支点からの距離」で求めます。左右それぞれの合計を同じにします。", "function"),
+        ("左右の差を見よう", "差の数字を確認しましょう。重りを置くたびに、左右の合計がどう変化するかを考えます。", "arrow.left.arrow.right"),
+        ("距離を変えてみよう", "同じ重さでも、支点から遠いほどモーメントは大きくなります。", "ruler"),
+        ("最後のチェック", "すべての重りを配置し、左右のモーメントが一致しているか確認しましょう。", "checkmark.circle")
+    ]
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ScreenHeading(eyebrow: "FIELD NOTES", title: "ヒント", subtitle: "答えにたどり着くための考え方")
+            VStack(alignment: .leading, spacing: 16) {
+                ScreenTitle(eyebrow: "FIELD NOTES", title: "ヒント", subtitle: "答えにたどり着くための考え方")
                 HStack(spacing: 6) {
-                    ForEach(0..<4, id: \.self) { index in
-                        Capsule()
-                            .fill(index <= hintStep ? StudioTheme.orange : StudioTheme.border)
-                            .frame(height: 5)
+                    ForEach(0..<hints.count, id: \.self) { index in
+                        Capsule().fill(index <= hintStep ? PuzzleStyle.accent : PuzzleStyle.outline).frame(height: 5)
                     }
                 }
                 VStack(alignment: .leading, spacing: 13) {
-                    Image(systemName: hint.2)
-                        .font(.system(size: 23, weight: .semibold))
-                        .foregroundStyle(StudioTheme.orange)
-                        .frame(width: 49, height: 49)
-                        .background(StudioTheme.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
+                    Image(systemName: hints[hintStep].2)
+                        .font(.system(size: 24, weight: .semibold))
+                        .foregroundStyle(PuzzleStyle.accent)
                     Text("STEP 0\(hintStep + 1)")
-                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
                         .tracking(1.5)
-                        .foregroundStyle(StudioTheme.secondaryText)
-                    Text(hint.0)
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
-                        .foregroundStyle(StudioTheme.ink)
-                    Text(hint.1)
-                        .font(.system(size: 14, weight: .regular, design: .rounded))
+                        .foregroundStyle(PuzzleStyle.muted)
+                    Text(hints[hintStep].0)
+                        .font(.system(size: 23, weight: .bold, design: .rounded))
+                        .foregroundStyle(PuzzleStyle.text)
+                    Text(hints[hintStep].1)
+                        .font(.system(size: 14))
                         .lineSpacing(5)
-                        .foregroundStyle(StudioTheme.secondaryText)
+                        .foregroundStyle(PuzzleStyle.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(StudioTheme.border, lineWidth: 1))
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("NOW")
-                        .font(.system(size: 9, weight: .black, design: .rounded))
-                        .tracking(1.4)
-                        .foregroundStyle(StudioTheme.secondaryText)
-                    HStack {
-                        hintValue("LEFT", value: leftMoment, color: StudioTheme.blue)
-                        Spacer()
-                        hintValue("RIGHT", value: rightMoment, color: StudioTheme.orange)
-                    }
-                    Divider().overlay(StudioTheme.border)
-                    metricLine("左右の差", value: "\(difference)")
-                    metricLine("残りの重り", value: "\(remainingCount) 個")
-                    metricLine("ステージ", value: "\(level)")
+                .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 20))
+                VStack(spacing: 12) {
+                    metricRow("左側", value: "\(leftMoment)")
+                    metricRow("右側", value: "\(rightMoment)")
+                    metricRow("左右の差", value: "\(abs(leftMoment - rightMoment))")
+                    metricRow("残りの重り", value: "\(remainingCount) 個")
+                    metricRow("ステージ", value: "\(level)")
                 }
-                .padding(18)
-                .background(.white, in: RoundedRectangle(cornerRadius: 19))
-                .overlay(RoundedRectangle(cornerRadius: 19).stroke(StudioTheme.border, lineWidth: 1))
-
+                .padding(16)
+                .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 18))
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) {
-                        hintStep = hintStep >= 3 ? 0 : hintStep + 1
+                        hintStep = hintStep == hints.count - 1 ? 0 : hintStep + 1
                     }
                 } label: {
-                    HStack {
-                        Text(hintStep >= 3 ? "最初から読む" : "次のヒント")
-                        Spacer()
-                        Image(systemName: "arrow.right")
-                    }
-                    .frame(height: 52)
+                    Label(hintStep == hints.count - 1 ? "最初から読む" : "次のヒント",
+                          systemImage: "arrow.right")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
                 }
-                .buttonStyle(StudioPrimaryButtonStyle())
+                .buttonStyle(PrimaryPuzzleButton())
             }
-            .padding(18)
-            .frame(maxWidth: 620)
+            .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
+            .padding(16)
         }
         .scrollIndicators(.hidden)
-        .background(StudioTheme.canvas.ignoresSafeArea())
+        .background(PuzzleStyle.background.ignoresSafeArea())
     }
 
-    private func hintValue(_ title: String, value: Int, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 9, weight: .black, design: .rounded)).foregroundStyle(color)
-            Text("\(value)").font(.system(size: 24, weight: .black, design: .rounded).monospacedDigit()).foregroundStyle(StudioTheme.ink)
-        }
-    }
-
-    private func metricLine(_ title: String, value: String) -> some View {
+    private func metricRow(_ title: String, value: String) -> some View {
         HStack {
-            Text(title).foregroundStyle(StudioTheme.secondaryText)
+            Text(title).foregroundStyle(PuzzleStyle.muted)
             Spacer()
-            Text(value).fontWeight(.bold).foregroundStyle(StudioTheme.ink)
+            Text(value).fontWeight(.bold).foregroundStyle(PuzzleStyle.text)
         }
-        .font(.system(size: 12, design: .rounded))
+        .font(.system(size: 13))
     }
 }
 
-private struct RecordScreen: View {
+private struct RecordTab: View {
     let level: Int
     let highestLevel: Int
     let clearedCount: Int
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ScreenHeading(eyebrow: "YOUR JOURNEY", title: "プレイ記録", subtitle: "挑戦の積み重ねをチェック")
+            VStack(alignment: .leading, spacing: 16) {
+                ScreenTitle(eyebrow: "YOUR JOURNEY", title: "プレイ記録", subtitle: "挑戦の積み重ねをチェック")
                 VStack(spacing: 9) {
                     Image(systemName: "rosette")
-                        .font(.system(size: 32, weight: .medium))
-                        .foregroundStyle(StudioTheme.orange)
-                        .frame(width: 72, height: 72)
-                        .background(StudioTheme.orange.opacity(0.13), in: Circle())
+                        .font(.system(size: 34, weight: .medium))
+                        .foregroundStyle(PuzzleStyle.accent)
                     Text("BEST STAGE")
-                        .font(.system(size: 9, weight: .black, design: .rounded))
+                        .font(.system(size: 10, weight: .heavy, design: .rounded))
                         .tracking(1.5)
-                        .foregroundStyle(StudioTheme.secondaryText)
+                        .foregroundStyle(PuzzleStyle.muted)
                     Text(String(format: "%02d", highestLevel))
-                        .font(.system(size: 43, weight: .black, design: .rounded).monospacedDigit())
-                        .foregroundStyle(StudioTheme.ink)
+                        .font(.system(size: 44, weight: .black, design: .rounded).monospacedDigit())
+                        .foregroundStyle(PuzzleStyle.text)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-                .background(.white, in: RoundedRectangle(cornerRadius: 22))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(StudioTheme.border, lineWidth: 1))
-
+                .padding(.vertical, 28)
+                .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 20))
                 HStack(spacing: 10) {
-                    recordMetric("CURRENT", value: "\(level)", unit: "STAGE", icon: "scope", color: StudioTheme.blue)
-                    recordMetric("CLEARED", value: "\(clearedCount)", unit: "PUZZLES", icon: "checkmark.seal", color: StudioTheme.green)
+                    recordMetric("CURRENT", value: "\(level)", unit: "STAGE", symbol: "scope", color: PuzzleStyle.blue)
+                    recordMetric("CLEARED", value: "\(clearedCount)", unit: "PUZZLES", symbol: "checkmark.seal", color: PuzzleStyle.success)
                 }
-                HStack(spacing: 9) {
-                    Image(systemName: "iphone")
-                        .foregroundStyle(StudioTheme.secondaryText)
-                    Text("プレイ記録はこの端末に保存されます。")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(StudioTheme.secondaryText)
-                }
-                .padding(15)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                Text("プレイ記録はこの端末に保存されます。")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(PuzzleStyle.muted)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 15))
             }
-            .padding(18)
-            .frame(maxWidth: 620)
+            .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
+            .padding(16)
         }
         .scrollIndicators(.hidden)
-        .background(StudioTheme.canvas.ignoresSafeArea())
+        .background(PuzzleStyle.background.ignoresSafeArea())
     }
 
-    private func recordMetric(_ title: String, value: String, unit: String, icon: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(color)
-            Text(title).font(.system(size: 9, weight: .black, design: .rounded)).tracking(1).foregroundStyle(StudioTheme.secondaryText)
-            Text(value).font(.system(size: 27, weight: .black, design: .rounded).monospacedDigit()).foregroundStyle(StudioTheme.ink)
-            Text(unit).font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(StudioTheme.secondaryText)
+    private func recordMetric(_ title: String, value: String, unit: String, symbol: String, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(color)
+            Text(title).font(.system(size: 10, weight: .heavy, design: .rounded)).foregroundStyle(PuzzleStyle.muted)
+            Text(value).font(.system(size: 28, weight: .black, design: .rounded).monospacedDigit()).foregroundStyle(PuzzleStyle.text)
+            Text(unit).font(.system(size: 9, weight: .bold, design: .rounded)).foregroundStyle(PuzzleStyle.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(.white, in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).stroke(StudioTheme.border, lineWidth: 1))
+        .background(PuzzleStyle.surface, in: RoundedRectangle(cornerRadius: 17))
     }
 }
 
-private struct ScreenHeading: View {
+private struct ScreenTitle: View {
     let eyebrow: String
     let title: String
     let subtitle: String
@@ -765,33 +636,35 @@ private struct ScreenHeading: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(eyebrow)
-                .font(.system(size: 9, weight: .black, design: .rounded))
+                .font(.system(size: 10, weight: .heavy, design: .rounded))
                 .tracking(2)
-                .foregroundStyle(StudioTheme.orange)
+                .foregroundStyle(PuzzleStyle.accent)
             Text(title)
-                .font(.system(size: 27, weight: .bold, design: .rounded))
-                .foregroundStyle(StudioTheme.ink)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(PuzzleStyle.text)
             Text(subtitle)
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(StudioTheme.secondaryText)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(PuzzleStyle.muted)
         }
         .padding(.top, 8)
     }
 }
 
-// MARK: - Theme and shapes
+// MARK: - Shared styles
 
-private enum StudioTheme {
-    static let canvas = Color(red: 0.96, green: 0.95, blue: 0.92)
-    static let ink = Color(red: 0.12, green: 0.15, blue: 0.19)
-    static let secondaryText = Color(red: 0.48, green: 0.51, blue: 0.54)
-    static let border = Color(red: 0.88, green: 0.87, blue: 0.83)
-    static let orange = Color(red: 0.96, green: 0.36, blue: 0.18)
-    static let blue = Color(red: 0.20, green: 0.48, blue: 0.79)
-    static let green = Color(red: 0.16, green: 0.58, blue: 0.39)
+private enum PuzzleStyle {
+    static let background = Color(red: 0.055, green: 0.075, blue: 0.105)
+    static let surface = Color(red: 0.095, green: 0.125, blue: 0.165)
+    static let panel = Color(red: 0.125, green: 0.16, blue: 0.205)
+    static let outline = Color(red: 0.21, green: 0.255, blue: 0.30)
+    static let text = Color(red: 0.94, green: 0.96, blue: 0.98)
+    static let muted = Color(red: 0.60, green: 0.66, blue: 0.72)
+    static let accent = Color(red: 1.0, green: 0.48, blue: 0.25)
+    static let blue = Color(red: 0.30, green: 0.65, blue: 0.95)
+    static let success = Color(red: 0.30, green: 0.78, blue: 0.55)
 }
 
-private struct TriangleStand: Shape {
+private struct TriangleShape: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.midX, y: rect.minY))
@@ -802,27 +675,29 @@ private struct TriangleStand: Shape {
     }
 }
 
-private struct StudioPrimaryButtonStyle: ButtonStyle {
+private struct PrimaryPuzzleButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .bold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 15)
-            .background(StudioTheme.ink.opacity(configuration.isPressed ? 0.78 : 1), in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(PuzzleStyle.background)
+            .padding(.horizontal, 14)
+            .background(PuzzleStyle.accent.opacity(configuration.isPressed ? 0.78 : 1),
+                        in: RoundedRectangle(cornerRadius: 13))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
-private struct StudioSecondaryButtonStyle: ButtonStyle {
+private struct SecondaryPuzzleButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(StudioTheme.ink)
-            .padding(.horizontal, 15)
-            .background(.white.opacity(configuration.isPressed ? 0.7 : 1), in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(StudioTheme.border, lineWidth: 1))
+            .foregroundStyle(PuzzleStyle.text)
+            .padding(.horizontal, 14)
+            .background(PuzzleStyle.surface.opacity(configuration.isPressed ? 0.7 : 1),
+                        in: RoundedRectangle(cornerRadius: 13))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(PuzzleStyle.outline, lineWidth: 1))
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
