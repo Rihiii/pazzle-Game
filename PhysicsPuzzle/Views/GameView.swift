@@ -74,9 +74,9 @@ struct GameView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 8)
             }
             .scrollIndicators(.hidden)
+            .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("LEVEL \(level)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
@@ -89,6 +89,7 @@ struct GameView: View {
                     .accessibilityLabel("ヒントを見る")
                 }
             }
+            .background(Color(uiColor: .systemGroupedBackground))
         }
     }
 
