@@ -52,7 +52,13 @@ struct GameView: View {
 
     private var puzzleScreen: some View {
         NavigationStack {
-            GeometryReader { viewport in
+            ZStack {
+                // The SwiftUI screen owns its background edge-to-edge.
+                // UIHostingController's UIKit background is kept clear below,
+                // so no systemBackground bands appear above/below the content.
+                Color(uiColor: .systemGroupedBackground)
+                    .ignoresSafeArea(.container, edges: .all)
+
                 ScrollView(.vertical) {
                     VStack(spacing: 10) {
                         balanceBoard
@@ -71,19 +77,20 @@ struct GameView: View {
                             }
                             .buttonStyle(.borderedProminent)
                         }
-                        Spacer(minLength: 0)
                     }
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: viewport.size.height, alignment: .top)
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 16)
                 }
                 .scrollIndicators(.hidden)
-                .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+                .background(Color.clear)
             }
-            .navigationTitle("LEVEL \(level)")            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("LEVEL \(level)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { selectedTab = 1 } label: {
@@ -93,6 +100,7 @@ struct GameView: View {
                 }
             }
         }
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea(.container, edges: .all))
     }
 
     private var balanceBoard: some View {
@@ -338,7 +346,8 @@ private final class PhysicsPuzzleNativeTabController: UITabBarController, UITabB
     private func installTabs() {
         let controllers = tabItems.map { item -> UIViewController in
             let host = UIHostingController(rootView: item.content)
-            host.view.backgroundColor = .systemBackground
+            host.view.backgroundColor = .clear
+            host.view.isOpaque = false
             host.tabBarItem = UITabBarItem(
                 title: item.title,
                 image: UIImage(systemName: item.symbol),
@@ -356,7 +365,8 @@ private final class PhysicsPuzzleNativeTabController: UITabBarController, UITabB
         for (index, item) in tabs.enumerated() where controllers.indices.contains(index) {
             guard let host = controllers[index] as? UIHostingController<AnyView> else { continue }
             host.rootView = item.content
-            host.view.backgroundColor = .systemBackground
+            host.view.backgroundColor = .clear
+            host.view.isOpaque = false
             host.tabBarItem.title = item.title
             host.tabBarItem.image = UIImage(systemName: item.symbol)
             host.tabBarItem.selectedImage = UIImage(systemName: item.symbol)
