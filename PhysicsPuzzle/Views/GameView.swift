@@ -336,7 +336,7 @@ private final class PhysicsPuzzleNativeTabController: UITabBarController, UITabB
     override func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = .systemGroupedBackground
         installTabs()
         tabBar.isTranslucent = true
         tabBar.tintColor = .systemIndigo
