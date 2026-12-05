@@ -16,8 +16,10 @@
  B10000000000000000000005 = {isa = PBXBuildFile; fileRef = F10000000000000000000005; };
  F10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeamView.swift; sourceTree = "<group>"; };
  B10000000000000000000006 = {isa = PBXBuildFile; fileRef = F10000000000000000000006; };
+ F10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenViewportRootView.swift; sourceTree = "<group>"; };
+ B10000000000000000000007 = {isa = PBXBuildFile; fileRef = F10000000000000000000007; };
  C00000000000000000000001 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PuzzleGame.app; sourceTree = BUILT_PRODUCTS_DIR; };
- A10000000000000000000001 = {isa = PBXGroup; children = (F10000000000000000000001,); path = App; sourceTree = "<group>"; };
+ A10000000000000000000001 = {isa = PBXGroup; children = (F10000000000000000000001,F10000000000000000000007,); path = App; sourceTree = "<group>"; };
  A10000000000000000000002 = {isa = PBXGroup; children = (F10000000000000000000002,F10000000000000000000003,); path = Domain; sourceTree = "<group>"; };
  A10000000000000000000003 = {isa = PBXGroup; children = (F10000000000000000000004,); path = Design; sourceTree = "<group>"; };
  A10000000000000000000004 = {isa = PBXGroup; children = (F10000000000000000000005,F10000000000000000000006,); path = Features; sourceTree = "<group>"; };
@@ -26,7 +28,7 @@
  D00000000000000000000003 = {isa = PBXGroup; children = (D00000000000000000000001,D00000000000000000000002,); sourceTree = "<group>"; };
  E10000000000000000000001 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
  E10000000000000000000002 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
- E10000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001,B10000000000000000000002,B10000000000000000000003,B10000000000000000000004,B10000000000000000000005,B10000000000000000000006,); runOnlyForDeploymentPostprocessing = 0; };
+ E10000000000000000000003 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B10000000000000000000001,B10000000000000000000002,B10000000000000000000003,B10000000000000000000004,B10000000000000000000005,B10000000000000000000006,B10000000000000000000007,); runOnlyForDeploymentPostprocessing = 0; };
  G10000000000000000000001 = {isa = PBXNativeTarget; buildConfigurationList = H10000000000000000000001; buildPhases = (E10000000000000000000001,E10000000000000000000003,E10000000000000000000002,); buildRules = (); dependencies = (); name = PuzzleGame; productName = PuzzleGame; productReference = C00000000000000000000001; productType = "com.apple.product-type.application"; };
  G10000000000000000000002 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2600; }; buildConfigurationList = H10000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = ja; hasScannedForEncodings = 0; knownRegions = (en,ja,Base,); mainGroup = D00000000000000000000003; productRefGroup = D00000000000000000000002; projectDirPath = ""; projectRoot = ""; targets = (G10000000000000000000001,); };
  H10000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (I10000000000000000000001,I10000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
