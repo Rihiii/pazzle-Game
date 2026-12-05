@@ -1,11 +1,11 @@
-name: iOS Build
+name: Fresh iOS App Build
 
 on:
   push:
     branches: [main]
     paths:
-      - 'PhysicsPuzzle/**'
-      - 'PhysicsPuzzle.xcodeproj/**'
+      - 'PuzzleGame/**'
+      - 'PuzzleGame.xcodeproj/**'
       - '.github/workflows/ios-build.yml'
   workflow_dispatch:
 
@@ -16,49 +16,29 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode 26 SDK
+      - name: Select Xcode 26
         run: |
-          echo "Installed Xcode applications:"
-          ls -1d /Applications/Xcode*.app 2>/dev/null || true
           XCODE_APP="$(find /Applications -maxdepth 1 -type d -name 'Xcode_26*.app' | sort | tail -n 1)"
           if [ -z "$XCODE_APP" ]; then
-            echo "::error::Xcode 26 is not installed on this runner. Refusing to build an old-SDK IPA."
+            echo "::error::Xcode 26 is not installed on this runner."
             exit 1
           fi
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Build iOS Simulator app
+      - name: Validate project and build simulator
         run: |
-          xcodebuild \
-            -project PhysicsPuzzle.xcodeproj \
-            -scheme PhysicsPuzzle \
-            -sdk iphonesimulator \
-            -configuration Debug \
-            -derivedDataPath build/SimulatorDerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            build
+          plutil -lint PuzzleGame.xcodeproj/project.pbxproj
+          xcodebuild -list -project PuzzleGame.xcodeproj
+          xcodebuild -project PuzzleGame.xcodeproj -scheme PuzzleGame -sdk iphonesimulator -configuration Debug -derivedDataPath build/Simulator CODE_SIGNING_ALLOWED=NO build
 
-      - name: Build iPhone device app (unsigned)
+      - name: Build unsigned iPhone app
         run: |
-          xcodebuild \
-            -project PhysicsPuzzle.xcodeproj \
-            -scheme PhysicsPuzzle \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -configuration Release \
-            -derivedDataPath build/DeviceDerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY='' \
-            build
+          xcodebuild -project PuzzleGame.xcodeproj -scheme PuzzleGame -sdk iphoneos -destination 'generic/platform=iOS' -configuration Release -derivedDataPath build/Device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
 
       - name: Package unsigned IPA
         run: |
-          APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/PhysicsPuzzle.app"
+          APP_PATH="build/Device/Build/Products/Release-iphoneos/PuzzleGame.app"
           test -d "$APP_PATH"
           mkdir -p build/ipa/Payload
           cp -R "$APP_PATH" build/ipa/Payload/
@@ -71,7 +51,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: PhysicsPuzzle-unsigned-IPA
+          name: Fresh-PhysicsPuzzle-unsigned-IPA
           path: PhysicsPuzzle-unsigned.ipa
           if-no-files-found: error
           retention-days: 14

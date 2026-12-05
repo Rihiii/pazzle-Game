@@ -1,19 +1,12 @@
-# Physics Puzzle — Fresh SwiftUI implementation
+# Physics Puzzle — Fresh Native iOS Project
 
-This repository contains a newly implemented native SwiftUI balance puzzle game.
+This is a newly assembled native SwiftUI iOS application project.
 
-## Implementation boundary
-- The app source is newly authored in `PuzzleGame/PuzzleGame.swift`.
-- Previous app source files and the previous view/model/physics implementation are removed from the Xcode target and repository.
-- The Xcode project shell retains the existing bundle identifier so this replacement can be installed as an update to the same app identity.
-- GitHub Actions remains the build and unsigned IPA packaging environment; it does not participate in app layout.
+- New Xcode project file: `PuzzleGame.xcodeproj`
+- New app source tree: `PuzzleGame/`
+- No previous Swift source files, view hierarchy, game-state types, or project file are included in this snapshot.
+- Bundle identifier remains `com.rihiii.physicspuzzle` so a signed build can update the existing app identity on the device.
+- GitHub Actions builds the simulator app and packages an unsigned iPhone IPA.
 
-## Game
-- Place each weight on a distance slot on the left or right side.
-- Moment = mass × distance.
-- Complete the round when all weights are placed and left/right moments match.
-- Includes game, hints, and records tabs.
-- Progress is stored locally with AppStorage.
-
-## Build
-GitHub Actions builds the iOS Simulator target and an unsigned iPhone IPA with Xcode 26. Install the IPA only after signing it with AltStore or another supported signing method.
+## Gameplay
+Choose a weight, then choose a distance on the left or right beam. The moment is mass multiplied by distance. Place every weight and make the left and right totals equal.
