@@ -3,7 +3,7 @@ import SwiftUI
 struct ScreenContainer<Content: View>: View {
     let title: String
     let subtitle: String?
-    @ViewBuilder let content: Content
+    let content: Content
 
     init(
         title: String,
