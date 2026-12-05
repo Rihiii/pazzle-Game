@@ -53,7 +53,7 @@ struct GameView: View {
     private var puzzleScreen: some View {
         NavigationStack {
             ScrollView(.vertical) {
-                    VStack(spacing: 10) {
+                VStack(spacing: 10) {
                         balanceBoard
                         momentCard
                         weightTray
@@ -70,14 +70,13 @@ struct GameView: View {
                             }
                             .buttonStyle(.borderedProminent)
                         }
-                    }
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 0)
-                    .padding(.bottom, 8)
                 }
-                .scrollIndicators(.hidden)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
+            .scrollIndicators(.hidden)
             .navigationTitle("LEVEL \(level)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Color(uiColor: .systemGroupedBackground), for: .navigationBar)
