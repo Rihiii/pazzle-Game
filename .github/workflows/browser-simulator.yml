@@ -111,6 +111,7 @@ jobs:
           xcrun simctl launch "$DEVICE_ID" com.rihiii.physicspuzzle
 
           export IDB_UDID="$DEVICE_ID"
+          idb connect "$DEVICE_ID"
           idb describe
           mkdir -p simulator-output
           idb screenshot simulator-output/PhysicsPuzzle-before-session.png
