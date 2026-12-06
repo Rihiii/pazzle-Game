@@ -156,7 +156,7 @@ private struct ConnectedBeamCanvas: View {
             // instead of squeezing/clamping sibling beams toward one side.
             let canvasWidth = max(
                 viewportWidth,
-                CGFloat(max(0, leafCount - 1)) * beamWidth * 0.76 + beamWidth + 48
+                CGFloat(leafCount) * (beamWidth + 30) + 48
             )
             let canvasHeight = CGFloat(maxDepth + 1) * rowSpacing + 28
             let nodes = makeLayouts(canvasWidth: canvasWidth, beamWidth: beamWidth)
@@ -211,7 +211,7 @@ private struct ConnectedBeamCanvas: View {
                 }
                 .frame(width: canvasWidth, height: canvasHeight, alignment: .topLeading)
                 .background(store.palette.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
-                .overlay(alignment: .topLeading) {
+                .overlay(alignment: .bottomLeading) {
                     HStack(spacing: 12) {
                         legend(color: .orange, text: "固定おもり")
                         legend(color: .blue, text: "移動おもり")
