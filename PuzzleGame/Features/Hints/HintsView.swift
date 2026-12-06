@@ -23,7 +23,7 @@ struct HintsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 18))
 
-                ForEach(steps.indices, id: \\.self) { index in
+                ForEach(steps.indices, id: \.self) { index in
                     HStack(alignment: .top, spacing: 13) {
                         Text(steps[index].0)
                             .font(.caption.bold())
@@ -73,9 +73,9 @@ struct HintsView: View {
         case 0:
             return "モーメント = 質量 × 距離（このゲームでは kg・目盛で表示）"
         case 1:
-            return "左：\\(store.leftMoment) ／ 右：\\(store.rightMoment)"
+            return "左：\(store.leftMoment) ／ 右：\(store.rightMoment)"
         default:
-            return "左右の差：\\(abs(store.momentDifference))。差が0になるとクリア！"
+            return "左右の差：\(abs(store.momentDifference))。差が0になるとクリア！"
         }
     }
 }
