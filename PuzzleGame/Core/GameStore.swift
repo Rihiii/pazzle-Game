@@ -72,9 +72,13 @@ struct BalancePuzzle: Identifiable {
             let childMass = depth > 1
                 ? addChain(parentID: id, parentPosition: childAttachPosition, supportPosition: -1, depth: depth - 1, nextNumber: &nextNumber).mass
                 : 0
-            // Each hanging beam pivots away from its center.
-            // Fixed and movable loads act on opposite sides of that pivot.
-            let fixedMass = 1 + childMass
+            // Choose a fixed counterweight mass that leaves an integer solution
+            // for the movable weight (positions 1...4) after the child is attached
+            // at the parent's far end. Integer ceiling division keeps every chain
+            // level solvable without moving the fixed load.
+            let fixedMass = supportPosition == 0
+                ? (4 * childMass + 3) / 3
+                : (5 * childMass + 4) / 3
             let fixedPosition = supportPosition == 0 ? -3 : -4
             let weights = [
                 BalanceWeight(mass: fixedMass, position: fixedPosition, isMovable: false),
