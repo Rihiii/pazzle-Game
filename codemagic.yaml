@@ -41,6 +41,17 @@ workflows:
           set -euo pipefail
           cd "$CM_BUILD_DIR"
           mkdir -p /tmp/xcodebuild_logs
+          BUILD_LOG="/tmp/xcodebuild_logs/iphoneos-build.log"
+          RESULT_BUNDLE="$CM_BUILD_DIR/build-logs/PuzzleGame.xcresult"
+          mkdir -p "$CM_BUILD_DIR/build-logs"
+          rm -rf "$RESULT_BUNDLE"
+
+          echo "Starting unsigned iOS Release build..."
+          echo "Full build log: $BUILD_LOG"
+
+          # Temporarily disable errexit so the Xcode exit code can be captured
+          # and useful diagnostics can be printed before this step fails.
+          set +e
           xcodebuild \
             -project PuzzleGame.xcodeproj \
             -scheme PuzzleGame \
@@ -48,12 +59,43 @@ workflows:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath "$CM_BUILD_DIR/build" \
+            -resultBundlePath "$RESULT_BUNDLE" \
+            -showBuildTimingSummary \
             CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee /tmp/xcodebuild_logs/iphoneos-build.log
+            build 2>&1 | tee "$BUILD_LOG"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$BUILD_STATUS" -ne 0 ]; then
+            echo ""
+            echo "============================================================"
+            echo "XCODEBUILD FAILED (exit code: $BUILD_STATUS)"
+            echo "Relevant compiler/build errors (with surrounding lines):"
+            echo "============================================================"
+            if [ -s "$BUILD_LOG" ]; then
+              grep -n -C 6 -E '(^|[[:space:]])error:|fatal error:|BUILD FAILED|SwiftCompile|CompileSwift' "$BUILD_LOG" || true
+              echo ""
+              echo "Last 100 lines of the complete build log:"
+              tail -n 100 "$BUILD_LOG"
+            else
+              echo "Build log is empty or was not created."
+            fi
+            echo ""
+            echo "Full log path: $BUILD_LOG"
+            echo "Result bundle path: $RESULT_BUNDLE"
+            exit "$BUILD_STATUS"
+          fi
 
           APP_PATH="$CM_BUILD_DIR/build/Build/Products/Release-iphoneos/PuzzleGame.app"
-          test -d "$APP_PATH"
-          test -f "$APP_PATH/Info.plist"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Build succeeded but the expected app directory is missing: $APP_PATH"
+            exit 1
+          fi
+          if [ ! -f "$APP_PATH/Info.plist" ]; then
+            echo "ERROR: Build succeeded but Info.plist is missing: $APP_PATH/Info.plist"
+            exit 1
+          fi
+          echo "Build succeeded. App bundle verified: $APP_PATH"
 
       - name: Create and validate unsigned IPA
         script: |
@@ -137,7 +179,7 @@ workflows:
           shasum -a 256 "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip"
 
     artifacts:
-      # Publish only the wrapper ZIP so Safari does not treat the IPA as an
-      # over-the-air install. The extracted ZIP contains the actual .ipa file.
+      # Publish the AltStore import package and diagnostic build outputs.
       - PuzzleGame-AltStore-Import.zip
       - /tmp/xcodebuild_logs/*.log
+      - build-logs/*.xcresult
