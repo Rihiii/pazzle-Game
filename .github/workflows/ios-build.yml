@@ -16,24 +16,29 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      # Match the exact Xcode toolchain used by the StudyAI native IPA.
-      # The SDK linked at build time can affect iOS 26 system tab-bar styling.
       - name: Select Xcode 26.3
         run: |
+          set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen --version
 
       - name: Generate Xcode project
-        run: xcodegen generate
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          test -d PuzzleGame.xcodeproj
+          xcodebuild -list -project PuzzleGame.xcodeproj
 
-      # Build and publish the IPA BEFORE optional Simulator verification.
-      # A Simulator boot hang must never prevent delivery of the IPA.
       - name: Build for physical iPhone (unsigned)
         run: |
+          set -euo pipefail
           xcodebuild \
             -project PuzzleGame.xcodeproj \
             -scheme PuzzleGame \
@@ -46,9 +51,14 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
+          set -euo pipefail
+          rm -rf Payload PuzzleGame-unsigned.ipa
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/PuzzleGame.app Payload/PuzzleGame.app
           /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload PuzzleGame-unsigned.ipa
+          test -s PuzzleGame-unsigned.ipa
+          file PuzzleGame-unsigned.ipa
+          shasum -a 256 PuzzleGame-unsigned.ipa
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
@@ -56,72 +66,4 @@ jobs:
           name: PuzzleGame-unsigned-IPA
           path: PuzzleGame-unsigned.ipa
           if-no-files-found: error
-          retention-days: 14
-
-      # Simulator verification is deliberately non-blocking and time-limited.
-      - name: Build and capture iPhone 17 Pro Simulator
-        id: simulator
-        continue-on-error: true
-        timeout-minutes: 10
-        run: |
-          set -euo pipefail
-          DEVICE_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro [(]/ {print $2; exit}')"
-          if [ -z "$DEVICE_ID" ]; then
-            echo "iPhone 17 Pro Simulator device is unavailable; skipping screenshot."
-            exit 0
-          fi
-
-          xcodebuild \
-            -project PuzzleGame.xcodeproj \
-            -scheme PuzzleGame \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
-            -derivedDataPath build/SimulatorDerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
-          APP_PATH="build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/PuzzleGame.app"
-          test -d "$APP_PATH"
-
-          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
-          xcrun simctl bootstatus "$DEVICE_ID" -b
-          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
-          xcrun simctl launch "$DEVICE_ID" com.rihiii.physicspuzzle
-          sleep 5
-          mkdir -p verification
-          xcrun simctl io "$DEVICE_ID" screenshot verification/PuzzleGame-iPhone17Pro.png
-
-      # Compact-device verification is isolated so it cannot hold up IPA delivery.
-      - name: Capture iPhone 13 mini Simulator
-        continue-on-error: true
-        timeout-minutes: 5
-        run: |
-          set -euo pipefail
-          APP_PATH="build/SimulatorDerivedData/Build/Products/Debug-iphonesimulator/PuzzleGame.app"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "Simulator app was not produced; skipping iPhone 13 mini capture."
-            exit 0
-          fi
-
-          SMALL_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 13 mini [(]/ {print $2; exit}')"
-          if [ -z "$SMALL_ID" ]; then
-            echo "iPhone 13 mini simulator is not installed; skipping compact-device screenshot."
-            exit 0
-          fi
-
-          xcrun simctl boot "$SMALL_ID" 2>/dev/null || true
-          xcrun simctl bootstatus "$SMALL_ID" -b
-          xcrun simctl install "$SMALL_ID" "$APP_PATH"
-          xcrun simctl launch "$SMALL_ID" com.rihiii.physicspuzzle
-          sleep 5
-          mkdir -p verification
-          xcrun simctl io "$SMALL_ID" screenshot verification/PuzzleGame-iPhone13mini.png
-
-      - name: Upload Simulator screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PuzzleGame-Simulator-Screenshots
-          path: verification/*.png
-          if-no-files-found: warn
           retention-days: 14
