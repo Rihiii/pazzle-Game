@@ -12,34 +12,34 @@ struct HintsView: View {
         ScreenContainer(title:"ヒント",subtitle:"解き方のヒントと物理の基本") {
             VStack(alignment:.leading,spacing:15) {
                 VStack(alignment:.leading,spacing:8) {
-                    Label("このステージのヒント",systemImage:"lightbulb.fill").font(.headline).foregroundStyle(AppTheme.accent)
+                    Label("このステージのヒント",systemImage:"lightbulb.fill").font(.headline).foregroundStyle(store.palette.accent)
                     Text("ヒントは順番に確認できます。考え方から理解していきましょう。")
-                        .font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                        .font(.subheadline).foregroundStyle(store.palette.secondaryText)
                 }.padding(18).frame(maxWidth:.infinity,alignment:.leading)
-                    .background(AppTheme.surface,in:RoundedRectangle(cornerRadius:18))
+                    .background(store.palette.surface,in:RoundedRectangle(cornerRadius:18))
 
                 ForEach(steps.indices,id:\.self) { index in
                     HStack(alignment:.top,spacing:13) {
                         Text(steps[index].0).font(.caption.bold()).foregroundStyle(.white)
-                            .frame(width:34,height:34).background(AppTheme.accent,in:Circle())
+                            .frame(width:34,height:34).background(store.palette.accent,in:Circle())
                         VStack(alignment:.leading,spacing:6) {
-                            Text(steps[index].1).font(.headline).foregroundStyle(AppTheme.primaryText)
-                            Text(steps[index].2).font(.subheadline).foregroundStyle(AppTheme.secondaryText)
+                            Text(steps[index].1).font(.headline).foregroundStyle(store.palette.primaryText)
+                            Text(steps[index].2).font(.subheadline).foregroundStyle(store.palette.secondaryText)
                             if store.hintStep > index {
                                 Text(index == 1 ? "\(store.puzzle.fixedMass) × \(store.puzzle.fixedDistance) = \(store.puzzle.targetMoment)" :
                                      index == 2 ? "右側も同じ値になる組み合わせを探そう。" : "まずは左側のおもりに注目！")
-                                    .font(.subheadline.bold()).foregroundStyle(AppTheme.accent).padding(.top,3)
+                                    .font(.subheadline.bold()).foregroundStyle(store.palette.accent).padding(.top,3)
                             }
                         }
                     }.padding(17).frame(maxWidth:.infinity,alignment:.leading)
-                        .background(AppTheme.surface,in:RoundedRectangle(cornerRadius:18))
+                        .background(store.palette.surface,in:RoundedRectangle(cornerRadius:18))
                 }
 
                 Button(action:store.showNextHint) {
                     Label(store.hintStep >= 3 ? "ヒントを確認しました" : "次のヒントを見る",
                           systemImage:store.hintStep >= 3 ? "checkmark" : "arrow.down")
                         .font(.headline).frame(maxWidth:.infinity).frame(height:52)
-                        .foregroundStyle(.white).background(AppTheme.accent,in:RoundedRectangle(cornerRadius:15))
+                        .foregroundStyle(.white).background(store.palette.accent,in:RoundedRectangle(cornerRadius:15))
                 }.buttonStyle(.plain).disabled(store.hintStep >= 3).opacity(store.hintStep >= 3 ? 0.5 : 1)
             }
         }
