@@ -8,7 +8,7 @@ struct GameView: View {
 
     var body: some View {
         ScreenContainer(
-            title: hasStarted ? "LEVEL \\(store.level)" : "Physics Puzzle",
+            title: hasStarted ? "LEVEL \(store.level)" : "Physics Puzzle",
             subtitle: hasStarted ? "おもりを動かして天秤をつり合わせよう" : "つり合いの法則を見つけよう"
         ) {
             if hasStarted {
@@ -55,7 +55,7 @@ struct GameView: View {
                     .font(.caption.bold())
                     .tracking(1.4)
                     .foregroundStyle(store.palette.secondaryText)
-                Text("LEVEL \\(store.level)")
+                Text("LEVEL \(store.level)")
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .foregroundStyle(store.palette.primaryText)
                 Text("前回の続きからプレイできます。")
@@ -239,7 +239,7 @@ struct GameView: View {
         return VStack(spacing: 2) {
             Image(systemName: movable ? "arrow.left.and.right.circle.fill" : "lock.fill")
                 .font(.system(size: 11, weight: .bold))
-            Text("\\(weight.mass) kg")
+            Text("\(weight.mass) kg")
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
         }
         .foregroundStyle(tint)
@@ -258,7 +258,7 @@ struct GameView: View {
                 .font(.caption2.bold())
                 .tracking(1)
                 .foregroundStyle(store.palette.secondaryText)
-            Text("\\(value)")
+            Text("\(value)")
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundStyle(tint)
             Text("kg・目盛")
