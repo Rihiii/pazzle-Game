@@ -12,12 +12,17 @@ struct AppRootView: View {
                 .tabItem { Label(AppTab.hints.title, systemImage: AppTab.hints.symbol) }.tag("hints")
             NavigationStack { RecordsView().toolbar(.hidden, for: .navigationBar) }
                 .tabItem { Label(AppTab.records.title, systemImage: AppTab.records.symbol) }.tag("records")
+            NavigationStack { SettingsView().toolbar(.hidden, for: .navigationBar) }
+                .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.symbol) }.tag("settings")
         }
         .environmentObject(store)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppTheme.canvas.ignoresSafeArea())
+        .background(store.palette.canvas.ignoresSafeArea())
         .toolbar(.visible, for: .tabBar)
-        .tint(AppTheme.accent)
-        .preferredColorScheme(.light)
+        .toolbarBackground(store.palette.surface, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
+        .tint(store.palette.accent)
+        .preferredColorScheme(store.selectedTheme.colorScheme)
+        .animation(.easeInOut(duration: 0.22), value: store.selectedTheme)
     }
 }
