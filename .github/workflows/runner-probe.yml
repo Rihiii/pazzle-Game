@@ -40,3 +40,19 @@ jobs:
           name: runner-probe-result
           path: runner-probe-result.txt
           if-no-files-found: error
+
+  linux-runner-probe:
+    name: Verify GitHub Actions on Ubuntu
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Create a non-puzzle test artifact
+        run: |
+          set -euo pipefail
+          printf 'UBUNTU_RUNNER_OK\n' | tee ubuntu-runner-result.txt
+      - name: Upload diagnostic result
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-runner-probe-result
+          path: ubuntu-runner-result.txt
+          if-no-files-found: error
