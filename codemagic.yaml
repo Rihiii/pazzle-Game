@@ -1,0 +1,126 @@
+workflows:
+  puzzle-game-altstore-package:
+    name: Physics Puzzle - AltStore Import Package
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: 26.3
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+
+    scripts:
+      - name: Check build environment
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        script: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          xcodegen generate
+          test -d PuzzleGame.xcodeproj
+          xcodebuild -list -project PuzzleGame.xcodeproj
+
+      - name: Build unsigned iPhone app
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          mkdir -p /tmp/xcodebuild_logs
+          xcodebuild \
+            -project PuzzleGame.xcodeproj \
+            -scheme PuzzleGame \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee /tmp/xcodebuild_logs/iphoneos-build.log
+
+          APP_PATH="$CM_BUILD_DIR/build/Build/Products/Release-iphoneos/PuzzleGame.app"
+          test -d "$APP_PATH"
+          test -f "$APP_PATH/Info.plist"
+
+      - name: Create and validate unsigned IPA
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+
+          APP_PATH="$CM_BUILD_DIR/build/Build/Products/Release-iphoneos/PuzzleGame.app"
+          rm -rf "$CM_BUILD_DIR/Payload" "$CM_BUILD_DIR/delivery" \
+                 "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa" \
+                 "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip"
+
+          mkdir -p "$CM_BUILD_DIR/Payload"
+          ditto "$APP_PATH" "$CM_BUILD_DIR/Payload/PuzzleGame.app"
+
+          INFO="$CM_BUILD_DIR/Payload/PuzzleGame.app/Info.plist"
+          plutil -lint "$INFO"
+          EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")
+          test -n "$EXECUTABLE"
+          test -f "$CM_BUILD_DIR/Payload/PuzzleGame.app/$EXECUTABLE"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO"
+
+          # An IPA is a ZIP whose root contains Payload/<AppName>.app.
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent \
+            "$CM_BUILD_DIR/Payload" "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa"
+
+          test -s "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa"
+          unzip -t "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa"
+          unzip -Z1 "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa" | \
+            grep -Fx 'Payload/PuzzleGame.app/Info.plist'
+          unzip -Z1 "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa" | \
+            grep -Fx "Payload/PuzzleGame.app/$EXECUTABLE"
+
+          file "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa"
+          shasum -a 256 "$CM_BUILD_DIR/PuzzleGame-unsigned.ipa"
+
+      - name: Create AltStore-safe download ZIP
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          mkdir -p delivery
+          cp PuzzleGame-unsigned.ipa delivery/
+          cat > delivery/README.txt <<'EOF'
+          Physics Puzzle - AltStore import
+          
+          1. Extract this ZIP in the iPhone Files app.
+          2. The extracted item you need is PuzzleGame-unsigned.ipa.
+          3. In AltStore, use My Apps > + and select that IPA.
+          4. Do not rename the IPA and do not open the IPA in Safari.
+          
+          This IPA is intentionally unsigned. AltStore must sign it during installation.
+          EOF
+
+          cd delivery
+          /usr/bin/zip -q -X "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip" \
+            PuzzleGame-unsigned.ipa README.txt
+
+          test -s "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip"
+          unzip -t "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip"
+          unzip -Z1 "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip" | \
+            grep -Fx 'PuzzleGame-unsigned.ipa'
+          unzip -Z1 "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip" | \
+            grep -Fx 'README.txt'
+          shasum -a 256 "$CM_BUILD_DIR/PuzzleGame-AltStore-Import.zip"
+
+    artifacts:
+      # Publish only the wrapper ZIP so Safari does not treat the IPA as an
+      # over-the-air install. The extracted ZIP contains the actual .ipa file.
+      - PuzzleGame-AltStore-Import.zip
+      - /tmp/xcodebuild_logs/*.log
