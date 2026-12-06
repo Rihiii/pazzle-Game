@@ -21,6 +21,8 @@ UDID = os.environ.get("IDB_UDID", "")
 BUNDLE_ID = "com.rihiii.physicspuzzle"
 PAGE = Path(__file__).with_name("index.html")
 DEVICE_LOCK = threading.Lock()
+SCREEN_SCALE_X = 1.0
+SCREEN_SCALE_Y = 1.0
 
 if len(PASSWORD) < 20:
     raise SystemExit("SIMULATOR_WEB_PASSWORD must contain at least 20 characters.")
@@ -39,6 +41,23 @@ def run_idb(arguments: list[str], timeout: int = 25) -> subprocess.CompletedProc
         timeout=timeout,
         env=environment,
     )
+
+
+def load_screen_scale() -> tuple[float, float]:
+    description = json.loads(run_idb(["describe", "--json"]).stdout)
+    dimensions = description.get("screen_dimensions") or description.get("screenDimensions") or {}
+    pixel_width = float(dimensions.get("width", 0))
+    pixel_height = float(dimensions.get("height", 0))
+    point_width = float(dimensions.get("width_points", dimensions.get("widthPoints", 0)))
+    point_height = float(dimensions.get("height_points", dimensions.get("heightPoints", 0)))
+    density = float(dimensions.get("density", 0))
+    if point_width <= 0 and density > 0:
+        point_width = pixel_width / density
+    if point_height <= 0 and density > 0:
+        point_height = pixel_height / density
+    if min(pixel_width, pixel_height, point_width, point_height) <= 0:
+        raise RuntimeError("idb did not return valid Simulator screen dimensions.")
+    return pixel_width / point_width, pixel_height / point_height
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -145,9 +164,16 @@ class Handler(BaseHTTPRequestHandler):
                     if any(value < 0 or value > 10000 for value in values):
                         self.send_json(400, {"ok": False, "error": "Gesture coordinates are out of range."})
                         return
-                    x1, y1, x2, y2 = (str(round(value)) for value in values)
+                    # Browser coordinates are screenshot pixels; idb HID coordinates are points.
+                    point_values = [
+                        values[0] / SCREEN_SCALE_X,
+                        values[1] / SCREEN_SCALE_Y,
+                        values[2] / SCREEN_SCALE_X,
+                        values[3] / SCREEN_SCALE_Y,
+                    ]
+                    x1, y1, x2, y2 = (str(round(value)) for value in point_values)
                     distance = ((float(x2) - float(x1)) ** 2 + (float(y2) - float(y1)) ** 2) ** 0.5
-                    if distance < 10:
+                    if distance < 4:
                         run_idb(["ui", "tap", x1, y1])
                     else:
                         run_idb(["ui", "swipe", x1, y1, x2, y2], timeout=30)
@@ -179,5 +205,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Simulator browser bridge listening on {HOST}:{PORT}", flush=True)
+    SCREEN_SCALE_X, SCREEN_SCALE_Y = load_screen_scale()
+    print(
+        f"Simulator bridge ready (screen scale {SCREEN_SCALE_X:.2f}x{SCREEN_SCALE_Y:.2f}) "
+        f"on {HOST}:{PORT}",
+        flush=True,
+    )
     ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
