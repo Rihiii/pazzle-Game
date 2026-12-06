@@ -39,7 +39,7 @@ struct BalancePuzzle: Identifiable {
 
     static func make(level: Int) -> BalancePuzzle {
         // Add one balance every two levels, up to four simultaneous boards.
-        let boardCount = min(4, 1 + (max(1, level) - 1) / 2)
+        let boardCount = min(4, max(1, level))
         let patterns: [(Int, Int, Int, Int, Int, Int, Int, Int)] = [
             (3, 3, 1, 1, 2, 2, 1, 4), // 9 = 1 + 2×2 + 1×4
             (4, 3, 2, 1, 2, 3, 1, 4), // 12 = 2 + 2×3 + 1×4
