@@ -1,0 +1,222 @@
+name: Browser iOS Simulator
+
+on:
+  workflow_dispatch:
+    inputs:
+      session_minutes:
+        description: "Simulator session duration"
+        type: choice
+        required: true
+        default: "20"
+        options:
+          - "10"
+          - "20"
+          - "30"
+          - "45"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Build and expose the iOS Simulator
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      SIMULATOR_WEB_PASSWORD: ${{ secrets.SIMULATOR_WEB_PASSWORD }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate browser access password
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          password = os.environ.get("SIMULATOR_WEB_PASSWORD", "")
+          if len(password) < 20:
+              raise SystemExit(
+                  "Set repository Actions secret SIMULATOR_WEB_PASSWORD "
+                  "to a password containing at least 20 characters."
+              )
+          print("Browser access secret is configured.")
+          PY
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Install build and simulator-control tools
+        run: |
+          set -euo pipefail
+          brew install xcodegen cloudflared
+          brew tap facebook/fb
+          brew install idb-companion
+          xcodegen --version
+          cloudflared --version
+
+      - name: Install idb client
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check fb-idb
+          idb --help >/dev/null
+          idb_companion --help >/dev/null
+
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          test -d PuzzleGame.xcodeproj
+          xcodebuild -list -project PuzzleGame.xcodeproj
+
+      - name: Build, boot, and launch the real iOS Simulator app
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro \(/ {print $2; exit}')"
+          if [ -z "$DEVICE_ID" ]; then
+            echo "iPhone 17 Pro Simulator was not found on this runner." >&2
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "device_id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+
+          xcodebuild \
+            -project PuzzleGame.xcodeproj \
+            -scheme PuzzleGame \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -derivedDataPath build-simulator \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" build-simulator/Build/Products/Debug-iphonesimulator/PuzzleGame.app
+          xcrun simctl launch "$DEVICE_ID" com.rihiii.physicspuzzle
+
+          export IDB_UDID="$DEVICE_ID"
+          idb describe
+          mkdir -p simulator-output
+          idb screenshot simulator-output/PhysicsPuzzle-before-session.png
+          test -s simulator-output/PhysicsPuzzle-before-session.png
+
+      - name: Start authenticated browser control server
+        shell: bash
+        env:
+          IDB_UDID: ${{ steps.simulator.outputs.device_id }}
+        run: |
+          set -euo pipefail
+          nohup python tools/simulator-browser/server.py \
+            > /tmp/physics-puzzle-browser.log 2>&1 &
+          echo $! > /tmp/physics-puzzle-browser.pid
+
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8765/healthz >/dev/null; then
+              echo "Browser control server is ready."
+              exit 0
+            fi
+            sleep 1
+          done
+
+          cat /tmp/physics-puzzle-browser.log
+          echo "Browser control server did not start." >&2
+          exit 1
+
+      - name: Open temporary HTTPS tunnel
+        shell: bash
+        run: |
+          set -euo pipefail
+          nohup cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate \
+            > /tmp/physics-puzzle-cloudflared.log 2>&1 &
+          echo $! > /tmp/physics-puzzle-cloudflared.pid
+
+          TUNNEL_URL=""
+          for attempt in $(seq 1 60); do
+            TUNNEL_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/physics-puzzle-cloudflared.log | head -n 1 || true)"
+            if [ -n "$TUNNEL_URL" ]; then
+              break
+            fi
+            sleep 2
+          done
+
+          if [ -z "$TUNNEL_URL" ]; then
+            cat /tmp/physics-puzzle-cloudflared.log
+            echo "Cloudflare temporary tunnel could not be created." >&2
+            exit 1
+          fi
+
+          {
+            echo "## Browser-operated iOS Simulator"
+            echo
+            echo "The real iPhone 17 Pro Simulator is running on this temporary macOS runner."
+            echo
+            echo "**[Open the Simulator in your browser]($TUNNEL_URL)**"
+            echo
+            echo "- Login user: `simulator`"
+            echo "- Login password: the repository Actions secret `SIMULATOR_WEB_PASSWORD`"
+            echo "- Touch the start button, then drag the blue weights directly on the Simulator image."
+            echo "- The session automatically ends after ${{ inputs.session_minutes }} minutes."
+            echo "- You can stop early with the separate **Stop Browser Simulator** workflow."
+            echo
+            echo "The temporary URL stops working when this workflow ends."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Temporary authenticated browser endpoint is ready."
+
+      - name: Keep the interactive session alive
+        shell: bash
+        run: |
+          set -euo pipefail
+          SESSION_SECONDS=$((${{ inputs.session_minutes }} * 60))
+          echo "Browser Simulator will remain available for ${SESSION_SECONDS} seconds."
+          sleep "$SESSION_SECONDS"
+
+      - name: Capture final Simulator screenshot
+        if: always()
+        env:
+          IDB_UDID: ${{ steps.simulator.outputs.device_id }}
+        run: |
+          mkdir -p simulator-output
+          if [ -n "$IDB_UDID" ]; then
+            idb screenshot simulator-output/PhysicsPuzzle-after-session.png || true
+          fi
+
+      - name: Upload Simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhysicsPuzzle-Browser-Simulator-Screenshots
+          path: simulator-output/*.png
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Stop temporary services and Simulator
+        if: always()
+        env:
+          DEVICE_ID: ${{ steps.simulator.outputs.device_id }}
+        run: |
+          if [ -f /tmp/physics-puzzle-cloudflared.pid ]; then
+            kill "$(cat /tmp/physics-puzzle-cloudflared.pid)" 2>/dev/null || true
+          fi
+          if [ -f /tmp/physics-puzzle-browser.pid ]; then
+            kill "$(cat /tmp/physics-puzzle-browser.pid)" 2>/dev/null || true
+          fi
+          if [ -n "$DEVICE_ID" ]; then
+            xcrun simctl shutdown "$DEVICE_ID" 2>/dev/null || true
+          fi
