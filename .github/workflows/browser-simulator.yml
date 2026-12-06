@@ -327,22 +327,50 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          nohup cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate \
-            > /tmp/physics-puzzle-cloudflared.log 2>&1 &
-          echo $! > /tmp/physics-puzzle-cloudflared.pid
-
           TUNNEL_URL=""
-          for attempt in $(seq 1 60); do
-            TUNNEL_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/physics-puzzle-cloudflared.log | head -n 1 || true)"
+
+          # Quick Tunnels can be rate-limited (HTTP 429). Retry with backoff
+          # and stop polling early when cloudflared reports a provisioning error.
+          for tunnel_attempt in 1 2 3; do
+            echo "Starting Cloudflare Quick Tunnel attempt ${tunnel_attempt}/3."
+            rm -f /tmp/physics-puzzle-cloudflared.log
+            nohup cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate \
+              > /tmp/physics-puzzle-cloudflared.log 2>&1 &
+            TUNNEL_PID=$!
+            echo "$TUNNEL_PID" > /tmp/physics-puzzle-cloudflared.pid
+
+            for poll in $(seq 1 30); do
+              TUNNEL_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/physics-puzzle-cloudflared.log | head -n 1 || true)"
+              if [ -n "$TUNNEL_URL" ]; then
+                break
+              fi
+              if grep -Eqi 'status 429|provisioning failed|tunnelstore request failed|ERR_' /tmp/physics-puzzle-cloudflared.log; then
+                echo "Cloudflare reported a tunnel provisioning error; ending this attempt early."
+                break
+              fi
+              if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+                echo "cloudflared exited before publishing a URL."
+                break
+              fi
+              sleep 2
+            done
+
             if [ -n "$TUNNEL_URL" ]; then
               break
             fi
-            sleep 2
+
+            echo "--- Cloudflare attempt ${tunnel_attempt} log ---"
+            cat /tmp/physics-puzzle-cloudflared.log || true
+            kill "$TUNNEL_PID" 2>/dev/null || true
+            if [ "$tunnel_attempt" -lt 3 ]; then
+              BACKOFF=$((tunnel_attempt * 20))
+              echo "Retrying after ${BACKOFF}s."
+              sleep "$BACKOFF"
+            fi
           done
 
           if [ -z "$TUNNEL_URL" ]; then
-            cat /tmp/physics-puzzle-cloudflared.log
-            echo "Cloudflare temporary tunnel could not be created." >&2
+            echo "Cloudflare temporary tunnel could not be created after 3 attempts." >&2
             exit 1
           fi
 
