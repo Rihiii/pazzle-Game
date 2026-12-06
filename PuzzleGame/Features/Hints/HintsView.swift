@@ -3,27 +3,30 @@ import SwiftUI
 struct HintsView: View {
     @EnvironmentObject private var store: GameStore
     private let steps = [
-        ("01", "モーメントを考える", "おもりの重さ × 支点からの距離で、天秤を回転させる力が決まります。"),
-        ("02", "左右の合計を比べる", "固定おもりも動かせるおもりも、すべてのモーメントを左右別に合計します。"),
-        ("03", "動かせるおもりを調整", "左右の合計が同じになる位置まで、青いおもりをスライドさせましょう。")
+        ("01", "天秤ごとに考える", "レベルが上がると天秤が増えます。複数台ある場合も、1台ずつ別々に左右のモーメントを計算します。"),
+        ("02", "左右の合計を比べる", "固定おもりも動かせるおもりも、その天秤に乗っているすべてのおもりを合計します。"),
+        ("03", "動かせるおもりを調整", "青いおもりを動かし、その天秤の左右のモーメントを同じにしましょう。すべての天秤をクリアするとステージクリアです。")
     ]
 
     var body: some View {
-        ScreenContainer(title: "ヒント", subtitle: "天秤の物理とモーメントの基本") {
+        ScreenContainer(title: "ヒント", subtitle: "複数の天秤とモーメントの基本") {
             VStack(alignment: .leading, spacing: 15) {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("このステージのヒント", systemImage: "lightbulb.fill")
                         .font(.headline)
                         .foregroundStyle(store.palette.accent)
-                    Text("固定されたおもりも含め、左右すべてのおもりの回転させる力を計算します。")
+                    Text("現在は天秤が\\(store.boards.count)台あります。各天秤を個別につり合わせてください。")
                         .font(.subheadline)
                         .foregroundStyle(store.palette.secondaryText)
+                    Text("クリア済み：\\(store.boards.filter(\\.isBalanced).count) / \\(store.boards.count) 台")
+                        .font(.caption.bold())
+                        .foregroundStyle(store.palette.accent)
                 }
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 18))
 
-                ForEach(steps.indices, id: \.self) { index in
+                ForEach(steps.indices, id: \\.self) { index in
                     HStack(alignment: .top, spacing: 13) {
                         Text(steps[index].0)
                             .font(.caption.bold())
@@ -71,11 +74,15 @@ struct HintsView: View {
     private func hintDetail(for index: Int) -> String {
         switch index {
         case 0:
-            return "モーメント = 質量 × 距離（このゲームでは kg・目盛で表示）"
+            return "モーメント = 質量 × 支点からの距離"
         case 1:
-            return "左：\(store.leftMoment) ／ 右：\(store.rightMoment)"
+            return store.boards.map {
+                "天秤\\($0.number)：左\\($0.leftMoment) / 右\\($0.rightMoment)"
+            }.joined(separator: "　")
         default:
-            return "左右の差：\(abs(store.momentDifference))。差が0になるとクリア！"
+            return store.boards.map {
+                "天秤\\($0.number)：差\\(abs($0.momentDifference))"
+            }.joined(separator: "　")
         }
     }
 }
