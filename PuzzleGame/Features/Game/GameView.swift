@@ -216,7 +216,7 @@ private struct ConnectedBeamCanvas: View {
                     .font(.caption2.bold()).foregroundStyle(store.palette.secondaryText)
             }
             .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(store.palette.background, in: Capsule())
+            .background(store.palette.surface, in: Capsule())
 
             ZStack {
                 Capsule().fill(store.palette.accent).frame(width: beamWidth, height: 8)
