@@ -195,7 +195,7 @@ struct GameView: View {
                             .frame(width: 58, height: 8)
                             .position(x: center, y: 132)
                     }
-                    .rotationEffect(.radians(beamAngle), anchor: .center)
+                    .rotationEffect(.radians(beamAngle), anchor: UnitPoint(x: 0.5, y: 132.0 / 218.0))
 
                     Path { path in
                         path.move(to: CGPoint(x: center, y: 139))
