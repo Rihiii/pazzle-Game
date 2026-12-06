@@ -97,10 +97,12 @@ final class GameStore: ObservableObject {
               weights[index].isMovable else { return }
 
         let position = min(4, max(1, proposedPosition))
+        guard weights[index].position != position else { return }
         let occupied = weights.contains { $0.id != id && $0.position == position }
         guard !occupied else { return }
 
         weights[index].position = position
+        attempts += 1
         if isBalanced {
             completePuzzle()
         }
@@ -135,7 +137,6 @@ final class GameStore: ObservableObject {
 
     private func completePuzzle() {
         guard !solved else { return }
-        attempts += 1
         solved = true
         records.insert(PuzzleRecord(id: UUID(), level: level, attempts: attempts, date: Date()), at: 0)
         records = Array(records.prefix(100))
