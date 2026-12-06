@@ -123,10 +123,52 @@ private struct BeamNodeLayout: Identifiable {
     var id: UUID { board.id }
 }
 
+private struct DraggableWeightMarker: View {
+    let weight: BalanceWeight
+    let beamWidth: CGFloat
+    let isEnabled: Bool
+    let onDrop: (Int) -> Void
+
+    @GestureState private var dragTranslation: CGFloat = 0
+    private var unitWidth: CGFloat { beamWidth / 8 }
+
+    var body: some View {
+        let movable = weight.isMovable
+        VStack(spacing: 2) {
+            Image(systemName: movable ? "arrow.left.and.right.circle.fill" : "lock.fill")
+                .font(.system(size: 13, weight: .bold))
+            Text("\(weight.mass)kg")
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+        }
+        .foregroundStyle(movable ? Color.blue : Color.orange)
+        .frame(width: 60, height: 50)
+        .background((movable ? Color.blue : Color.orange).opacity(0.16),
+                    in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10)
+            .stroke((movable ? Color.blue : Color.orange).opacity(0.72), lineWidth: 1.4))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        // Keep the model position fixed until release so the hit target cannot run away
+        // from the finger while the drag is in progress.
+        .offset(x: CGFloat(weight.position) * unitWidth + dragTranslation, y: -25)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .updating($dragTranslation) { value, state, _ in
+                    guard movable && isEnabled else { return }
+                    state = value.translation.width
+                }
+                .onEnded { value in
+                    guard movable && isEnabled else { return }
+                    let steps = Int((value.translation.width / unitWidth).rounded())
+                    onDrop(weight.position + steps)
+                }
+        )
+        .accessibilityLabel("\(weight.mass)キログラムのおもり")
+        .accessibilityHint(movable ? "左右にドラッグして位置を変更" : "固定されています")
+    }
+}
+
 private struct ConnectedBeamCanvas: View {
     @EnvironmentObject private var store: GameStore
-    @State private var dragOrigins: [UUID: Int] = [:]
-
     private let rowSpacing: CGFloat = 142
     private let nodeHeight: CGFloat = 126
 
@@ -149,9 +191,12 @@ private struct ConnectedBeamCanvas: View {
                             angle: parent.board.beamAngle,
                             beamWidth: beamWidth
                         )
-                        let childAnchor = CGPoint(
-                            x: node.center.x + CGFloat(node.board.supportPosition) * beamWidth / 8,
-                            y: node.center.y + 13
+                        let childAnchor = beamPoint(
+                            center: node.center,
+                            supportPosition: node.board.supportPosition,
+                            pointPosition: node.board.suspensionPosition,
+                            angle: node.board.beamAngle,
+                            beamWidth: beamWidth
                         )
                         path.move(to: parentAnchor)
                         path.addLine(to: childAnchor)
@@ -242,8 +287,9 @@ private struct ConnectedBeamCanvas: View {
     private func beamNode(_ node: BeamNodeLayout, beamWidth: CGFloat) -> some View {
         let board = node.board
         let parent = board.parentID.flatMap { parentID in store.boards.first(where: { $0.id == parentID }) }
-        let connectionSide = board.parentPosition < 0 ? "左側" : "右側"
-        let supportSide = board.supportPosition < 0 ? "左側" : (board.supportPosition > 0 ? "右側" : "中央")
+        let connectionSide = board.parentPosition < 0 ? "左端" : "右端"
+        let ropeSide = board.suspensionPosition < 0 ? "左端" : (board.suspensionPosition > 0 ? "右端" : "なし")
+        let supportSide = board.supportPosition < 0 ? "左寄り" : (board.supportPosition > 0 ? "右寄り" : "中央")
 
         return VStack(spacing: 4) {
             Text("天秤 \(board.number) ・ \(board.totalMass)kg")
@@ -254,7 +300,7 @@ private struct ConnectedBeamCanvas: View {
                 .background(store.palette.surface, in: Capsule())
 
             if let parent {
-                Text("天秤 \(parent.number) の\(connectionSide)接続 → 自身の\(supportSide)吊り点")
+                Text("天秤 \(parent.number) の\(connectionSide)接続 → 自身の\(ropeSide)接続")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(store.palette.accent)
                     .lineLimit(1)
@@ -272,48 +318,35 @@ private struct ConnectedBeamCanvas: View {
                 ForEach(store.children(of: board)) { child in
                     Circle()
                         .fill(store.palette.surface)
-                        .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(store.palette.accent, lineWidth: 2))
+                        .frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(store.palette.accent, lineWidth: 2.5))
                         .offset(x: CGFloat(child.parentPosition) * beamWidth / 8)
+                }
+
+                // The rope eyelet and triangular fulcrum are separate physical points.
+                if board.parentID != nil {
+                    Circle()
+                        .fill(store.palette.surface)
+                        .frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(store.palette.accent, lineWidth: 2.5))
+                        .offset(x: CGFloat(board.suspensionPosition) * beamWidth / 8)
                 }
 
                 Circle()
                     .fill(store.palette.surface)
-                    .frame(width: 13, height: 13)
-                    .overlay(Circle().stroke(store.palette.accent, lineWidth: 2.5))
+                    .frame(width: 15, height: 15)
+                    .overlay(Circle().stroke(store.palette.primaryText, lineWidth: 2.5))
                     .offset(x: CGFloat(board.supportPosition) * beamWidth / 8)
 
                 ForEach(board.weights) { weight in
-                    let xOffset = CGFloat(weight.position) * beamWidth / 8
-                    VStack(spacing: 1) {
-                        Image(systemName: weight.isMovable ? "arrow.left.and.right.circle.fill" : "lock.fill")
-                            .font(.system(size: 11, weight: .bold))
-                        Text("\(weight.mass)kg").font(.system(size: 10, weight: .heavy, design: .rounded))
-                    }
-                    .foregroundStyle(weight.isMovable ? Color.blue : Color.orange)
-                    .frame(width: 48, height: 40)
-                    .background((weight.isMovable ? Color.blue : Color.orange).opacity(0.14),
-                                in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9)
-                        .stroke((weight.isMovable ? Color.blue : Color.orange).opacity(0.6), lineWidth: 1))
-                    .offset(x: xOffset, y: -25)
-                    .contentShape(Rectangle())
-                    .highPriorityGesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { value in
-                                guard weight.isMovable, !store.solved else { return }
-                                let origin = dragOrigins[weight.id] ?? {
-                                    dragOrigins[weight.id] = weight.position
-                                    return weight.position
-                                }()
-                                let unit = beamWidth / 8
-                                let steps = Int((value.translation.width / unit).rounded())
-                                store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
-                            }
-                            .onEnded { _ in dragOrigins.removeValue(forKey: weight.id) }
+                    DraggableWeightMarker(
+                        weight: weight,
+                        beamWidth: beamWidth,
+                        isEnabled: !store.solved,
+                        onDrop: { newPosition in
+                            store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
+                        }
                     )
-                    .accessibilityLabel("\(weight.mass)キログラムのおもり")
-                    .accessibilityHint(weight.isMovable ? "左右にドラッグして位置を変更" : "固定されています")
                 }
 
                 Image(systemName: "triangle.fill")
