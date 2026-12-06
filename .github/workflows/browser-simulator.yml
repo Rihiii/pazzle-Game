@@ -73,8 +73,9 @@ jobs:
           test -d PuzzleGame.xcodeproj
           xcodebuild -list -project PuzzleGame.xcodeproj
 
-      - name: Build, boot, and launch the real iOS Simulator app
+      - name: Locate iPhone 17 Pro Simulator
         id: simulator
+        timeout-minutes: 2
         shell: bash
         run: |
           set -euo pipefail
@@ -85,7 +86,16 @@ jobs:
             exit 1
           fi
           echo "device_id=$DEVICE_ID" >> "$GITHUB_OUTPUT"
+          printf '%s' "$DEVICE_ID" > "$RUNNER_TEMP/device_id"
+          echo "Selected Simulator: $DEVICE_ID"
 
+      - name: Build app for iOS Simulator
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(cat "$RUNNER_TEMP/device_id")"
+          START_TIME="$(date +%s)"
           xcodebuild \
             -project PuzzleGame.xcodeproj \
             -scheme PuzzleGame \
@@ -94,18 +104,64 @@ jobs:
             -derivedDataPath build-simulator \
             CODE_SIGNING_ALLOWED=NO \
             build
+          END_TIME="$(date +%s)"
+          echo "BUILD_DURATION_SECONDS=$((END_TIME - START_TIME))"
 
-          xcrun simctl boot "$DEVICE_ID" || true
+      - name: Boot iPhone 17 Pro Simulator
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(cat "$RUNNER_TEMP/device_id")"
+          START_TIME="$(date +%s)"
+          DEVICE_STATE="$(xcrun simctl list devices available | grep -F "$DEVICE_ID" || true)"
+          if ! printf '%s' "$DEVICE_STATE" | grep -q '(Booted)'; then
+            xcrun simctl boot "$DEVICE_ID"
+          fi
           xcrun simctl bootstatus "$DEVICE_ID" -b
-          xcrun simctl install "$DEVICE_ID" build-simulator/Build/Products/Debug-iphonesimulator/PuzzleGame.app
-          xcrun simctl launch "$DEVICE_ID" com.rihiii.physicspuzzle
+          END_TIME="$(date +%s)"
+          echo "SIMULATOR_BOOT_DURATION_SECONDS=$((END_TIME - START_TIME))"
 
-          export IDB_UDID="$DEVICE_ID"
+      - name: Install app into Simulator
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(cat "$RUNNER_TEMP/device_id")"
+          START_TIME="$(date +%s)"
+          APP_PATH="build-simulator/Build/Products/Debug-iphonesimulator/PuzzleGame.app"
+          test -d "$APP_PATH"
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          END_TIME="$(date +%s)"
+          echo "APP_INSTALL_DURATION_SECONDS=$((END_TIME - START_TIME))"
+
+      - name: Launch app in Simulator
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(cat "$RUNNER_TEMP/device_id")"
+          START_TIME="$(date +%s)"
+          xcrun simctl launch "$DEVICE_ID" com.rihiii.physicspuzzle
+          END_TIME="$(date +%s)"
+          echo "APP_LAUNCH_DURATION_SECONDS=$((END_TIME - START_TIME))"
+
+      - name: Connect idb and capture initial screenshot
+        timeout-minutes: 5
+        shell: bash
+        env:
+          IDB_UDID: ${{ steps.simulator.outputs.device_id }}
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(cat "$RUNNER_TEMP/device_id")"
+          START_TIME="$(date +%s)"
           idb connect "$DEVICE_ID"
           idb describe
           mkdir -p simulator-output
           idb screenshot simulator-output/PhysicsPuzzle-before-session.png
           test -s simulator-output/PhysicsPuzzle-before-session.png
+          END_TIME="$(date +%s)"
+          echo "IDB_AND_SCREENSHOT_DURATION_SECONDS=$((END_TIME - START_TIME))"
 
       - name: Start authenticated browser control server
         shell: bash
