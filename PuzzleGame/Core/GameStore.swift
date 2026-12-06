@@ -85,7 +85,7 @@ struct BalancePuzzle: Identifiable {
                 BalanceWeight(mass: 1, position: 4, isMovable: true)
             ]
             let totalMass = fixedMass + 1 + childMass
-            let suspensionPosition = parentID == nil ? 0 : -parentPosition
+            let suspensionPosition = supportPosition
             boards.append(BalanceBoard(id: id, number: number, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, suspensionPosition: suspensionPosition, weights: weights, totalMass: totalMass))
             return (id, totalMass)
         }
@@ -114,7 +114,7 @@ struct BalancePuzzle: Identifiable {
                     BalanceWeight(mass: 1, position: fixedPosition, isMovable: false),
                     BalanceWeight(mass: 1, position: 4, isMovable: true)
                 ]
-                let suspensionPosition = parentID == nil ? 0 : -parentPosition
+                let suspensionPosition = supportPosition
                 var board = BalanceBoard(id: id, number: currentNumber, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, suspensionPosition: suspensionPosition, weights: weights)
                 board.totalMass = weights.reduce(0) { $0 + $1.mass } + totalChildMass
                 boards.append(board)
