@@ -66,8 +66,9 @@ struct BalancePuzzle: Identifiable {
             let id = UUID()
             let number = nextNumber
             nextNumber += 1
+            let childAttachPosition = supportPosition == 0 ? 3 : 2
             let childMass = depth > 1
-                ? addChain(parentID: id, parentPosition: 2, supportPosition: -1, depth: depth - 1, nextNumber: &nextNumber).mass
+                ? addChain(parentID: id, parentPosition: childAttachPosition, supportPosition: -1, depth: depth - 1, nextNumber: &nextNumber).mass
                 : 0
             // Each hanging beam pivots away from its center.
             // Fixed and movable loads act on opposite sides of that pivot.
