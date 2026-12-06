@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ScreenContainer<Content: View>: View {
+    @EnvironmentObject private var store: GameStore
     let title: String
     let subtitle: String?
     let content: Content
@@ -20,12 +21,12 @@ struct ScreenContainer<Content: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
                     .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppTheme.primaryText)
+                    .foregroundStyle(store.palette.primaryText)
 
                 if let subtitle {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(AppTheme.secondaryText)
+                        .foregroundStyle(store.palette.secondaryText)
                 }
             }
             .padding(.horizontal, 20)
@@ -40,6 +41,6 @@ struct ScreenContainer<Content: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(AppTheme.canvas)
+        .background(store.palette.canvas)
     }
 }
