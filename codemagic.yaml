@@ -38,6 +38,7 @@ workflows:
 
       - name: Build unsigned iPhone app
         script: |
+          #!/usr/bin/env bash
           set -euo pipefail
           cd "$CM_BUILD_DIR"
           mkdir -p /tmp/xcodebuild_logs
