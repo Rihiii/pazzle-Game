@@ -1,26 +1,44 @@
 import SwiftUI
 
-struct BalancePuzzle: Identifiable, Codable {
+struct BalanceWeight: Identifiable {
+    let id: UUID
+    let mass: Int
+    var position: Int
+    let isMovable: Bool
+
+    init(id: UUID = UUID(), mass: Int, position: Int, isMovable: Bool) {
+        self.id = id
+        self.mass = mass
+        self.position = position
+        self.isMovable = isMovable
+    }
+
+    var moment: Int { mass * abs(position) }
+}
+
+struct BalancePuzzle: Identifiable {
     let id: UUID
     let level: Int
-    let fixedMass: Int
-    let fixedDistance: Int
-    let answerMass: Int
-    let answerDistance: Int
-    let choices: [Int]
-    var targetMoment: Int { fixedMass * fixedDistance }
+    let initialWeights: [BalanceWeight]
 
     static func make(level: Int) -> BalancePuzzle {
-        let patterns = [(2,2),(3,2),(2,3),(4,2),(3,3),(2,4),(5,2),(4,3),(3,4),(2,5),(5,3),(4,4),(3,5),(6,3),(5,4)]
-        let p = patterns[(level - 1) % patterns.count]
-        let moment = p.0 * p.1
-        let distances = (1...5).filter { moment % $0 == 0 && (1...10).contains(moment / $0) }
-        let distance = distances.randomElement() ?? 2
-        let mass = moment / distance
-        var choices: Set<Int> = [mass]
-        while choices.count < 4 { choices.insert(Int.random(in: 1...10)) }
-        return BalancePuzzle(id: UUID(), level: level, fixedMass: p.0, fixedDistance: p.1,
-                             answerMass: mass, answerDistance: distance, choices: choices.shuffled())
+        // Each pattern has a guaranteed solution. Both movable weights begin
+        // away from at least one of their target positions.
+        let patterns: [(Int, Int, Int, Int, Int, Int, Int, Int)] = [
+            (3, 3, 1, 1, 2, 2, 1, 4), // 9 = 1 + 2×2 + 1×4
+            (4, 3, 2, 1, 2, 3, 1, 4), // 12 = 2 + 2×3 + 1×4
+            (2, 4, 1, 2, 2, 1, 1, 4), // 8 = 2 + 2×1 + 1×4
+            (4, 2, 1, 1, 2, 2, 1, 3)  // 8 = 1 + 2×2 + 1×3
+        ]
+        let p = patterns[(max(1, level) - 1) % patterns.count]
+
+        let weights = [
+            BalanceWeight(mass: p.0, position: -p.1, isMovable: false),
+            BalanceWeight(mass: p.2, position: p.3, isMovable: false),
+            BalanceWeight(mass: p.4, position: 4, isMovable: true),
+            BalanceWeight(mass: p.6, position: 3, isMovable: true)
+        ]
+        return BalancePuzzle(id: UUID(), level: level, initialWeights: weights)
     }
 }
 
@@ -34,13 +52,12 @@ struct PuzzleRecord: Identifiable, Codable {
 @MainActor
 final class GameStore: ObservableObject {
     @Published private(set) var puzzle: BalancePuzzle
+    @Published private(set) var weights: [BalanceWeight]
     @Published private(set) var level: Int
     @Published private(set) var attempts = 0
     @Published private(set) var solved = false
     @Published private(set) var hintStep = 0
     @Published private(set) var records: [PuzzleRecord]
-    @Published var selectedMass: Int?
-    @Published var selectedDistance: Int?
     @Published var selectedTheme: PuzzleTheme {
         didSet { UserDefaults.standard.set(selectedTheme.rawValue, forKey: themeKey) }
     }
@@ -50,51 +67,79 @@ final class GameStore: ObservableObject {
     private let themeKey = "physicsPuzzle.theme.v1"
 
     var palette: AppThemePalette { selectedTheme.palette }
+    var leftMoment: Int { weights.filter { $0.position < 0 }.reduce(0) { $0 + $1.moment } }
+    var rightMoment: Int { weights.filter { $0.position > 0 }.reduce(0) { $0 + $1.moment } }
+    /// Positive means the right-hand side has greater torque and must descend.
+    var momentDifference: Int { rightMoment - leftMoment }
+    var isBalanced: Bool { momentDifference == 0 }
+    var totalSolved: Int { records.count }
+    var bestLevel: Int { max(level, records.map(\\.level).max() ?? 1) }
 
     init() {
         let saved = max(1, UserDefaults.standard.integer(forKey: levelKey))
         level = saved
-        puzzle = BalancePuzzle.make(level: saved)
+        let initialPuzzle = BalancePuzzle.make(level: saved)
+        puzzle = initialPuzzle
+        weights = initialPuzzle.initialWeights
         selectedTheme = PuzzleTheme(rawValue: UserDefaults.standard.string(forKey: "physicsPuzzle.theme.v1") ?? "") ?? .forest
+
         if let data = UserDefaults.standard.data(forKey: recordsKey),
            let decoded = try? JSONDecoder().decode([PuzzleRecord].self, from: data) {
             records = decoded
-        } else { records = [] }
+        } else {
+            records = []
+        }
     }
 
-    var totalSolved: Int { records.count }
-    var bestLevel: Int { max(level, records.map(\.level).max() ?? 1) }
+    func moveWeight(_ id: UUID, to proposedPosition: Int) {
+        guard !solved,
+              let index = weights.firstIndex(where: { $0.id == id }),
+              weights[index].isMovable else { return }
 
-    func chooseMass(_ value: Int) { guard !solved else { return }; selectedMass = value }
-    func chooseDistance(_ value: Int) { guard !solved else { return }; selectedDistance = value }
-    func showNextHint() { hintStep = min(3, hintStep + 1) }
+        let position = min(4, max(1, proposedPosition))
+        let occupied = weights.contains { $0.id != id && $0.position == position }
+        guard !occupied else { return }
 
-    func checkAnswer() {
-        guard !solved, let mass = selectedMass, let distance = selectedDistance else { return }
-        attempts += 1
-        if mass * distance == puzzle.targetMoment {
-            solved = true
-            records.insert(PuzzleRecord(id: UUID(), level: level, attempts: attempts, date: Date()), at: 0)
-            records = Array(records.prefix(100))
-            save()
+        weights[index].position = position
+        if isBalanced {
+            completePuzzle()
         }
+    }
+
+    func showNextHint() {
+        hintStep = min(3, hintStep + 1)
     }
 
     func nextPuzzle() {
         guard solved else { return }
         level += 1
         puzzle = BalancePuzzle.make(level: level)
-        attempts = 0; solved = false; hintStep = 0
-        selectedMass = nil; selectedDistance = nil
+        weights = puzzle.initialWeights
+        attempts = 0
+        solved = false
+        hintStep = 0
         save()
     }
 
     func resetProgress() {
-        level = 1; puzzle = BalancePuzzle.make(level: 1)
-        attempts = 0; solved = false; hintStep = 0
-        selectedMass = nil; selectedDistance = nil; records = []
+        level = 1
+        puzzle = BalancePuzzle.make(level: 1)
+        weights = puzzle.initialWeights
+        attempts = 0
+        solved = false
+        hintStep = 0
+        records = []
         UserDefaults.standard.removeObject(forKey: recordsKey)
         UserDefaults.standard.set(1, forKey: levelKey)
+    }
+
+    private func completePuzzle() {
+        guard !solved else { return }
+        attempts += 1
+        solved = true
+        records.insert(PuzzleRecord(id: UUID(), level: level, attempts: attempts, date: Date()), at: 0)
+        records = Array(records.prefix(100))
+        save()
     }
 
     private func save() {
