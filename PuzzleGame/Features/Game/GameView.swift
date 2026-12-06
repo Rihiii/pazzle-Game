@@ -6,14 +6,15 @@ struct GameView: View {
 
     var body: some View {
         ScreenContainer(
-            title: hasStarted ? "LEVEL \(store.level)" : "Physics Puzzle",
-            subtitle: hasStarted ? "糸でつながった天秤全体をつり合わせよう" : "つり合いの法則を見つけよう"
+            title: hasStarted ? "LEVEL \\(store.level)" : "Physics Puzzle",
+            subtitle: hasStarted ? "ひとつの画面で、つながった天秤全体を操作" : "つり合いの法則を見つけよう"
         ) {
             if hasStarted {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
                     levelCard
                     missionCard
-                    connectedStructure
+                    ConnectedBeamCanvas()
+                        .environmentObject(store)
                     actionArea
                 }
             } else {
@@ -31,7 +32,7 @@ struct GameView: View {
                 Text("次の挑戦を始めよう")
                     .font(.title2.bold())
                     .foregroundStyle(store.palette.primaryText)
-                Text("天秤同士が糸でつながった、ひとつの連結パズルです。青いおもりを動かすと、その天秤を吊るす糸を通じて上の天秤にも荷重が伝わります。")
+                Text("すべての天秤がひとつの大きな装置として糸でつながっています。青いおもりを動かすと、糸を通じてほかの天秤にも荷重が伝わります。")
                     .font(.subheadline)
                     .foregroundStyle(store.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -42,8 +43,8 @@ struct GameView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("CURRENT LEVEL").font(.caption.bold()).tracking(1.4).foregroundStyle(store.palette.secondaryText)
-                Text("LEVEL \(store.level)").font(.system(size: 38, weight: .bold, design: .rounded)).foregroundStyle(store.palette.primaryText)
-                Label("\(store.puzzle.topology.title) ・ 天秤 \(store.boards.count)台", systemImage: "point.3.connected.trianglepath.dotted")
+                Text("LEVEL \\(store.level)").font(.system(size: 38, weight: .bold, design: .rounded)).foregroundStyle(store.palette.primaryText)
+                Label("\\(store.puzzle.topology.title) ・ 天秤 \\(store.boards.count)台", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.accent)
                 Text(store.puzzle.topology.description)
                     .font(.subheadline).foregroundStyle(store.palette.secondaryText)
@@ -75,49 +76,23 @@ struct GameView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Label(store.puzzle.topology.title, systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.accent)
-                Text("接続された天秤：\(store.boards.count)台")
+                Text("接続された天秤：\\(store.boards.count)台")
                     .font(.caption).foregroundStyle(store.palette.secondaryText)
             }
         }
-        .padding(18)
-        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 19))
+        .padding(16)
+        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var missionCard: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("MISSION").font(.caption.bold()).tracking(1.2).foregroundStyle(store.palette.accent)
-            Text("連結された天秤全体を水平にしよう。").font(.headline).foregroundStyle(store.palette.primaryText)
-            Text("オレンジ色は固定おもり、青色は移動できるおもりです。下の天秤の重さは糸を通じて上へ伝わります。個別クリアではなく、すべての接続を含む全体のつり合いで判定します。")
+            Text("この装置全体をつり合わせよう").font(.headline).foregroundStyle(store.palette.primaryText)
+            Text("天秤を別々のカードには分けず、糸・梁・おもりをひとつのフィールドにまとめています。青いおもりをドラッグしてください。")
                 .font(.subheadline).foregroundStyle(store.palette.secondaryText)
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 19))
-    }
-
-    private var connectedStructure: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("CONNECTED MOBILE").font(.caption.bold()).tracking(1.2).foregroundStyle(store.palette.secondaryText)
-                Spacer()
-                Text("全体判定").font(.caption.bold()).foregroundStyle(store.palette.accent)
-            }
-            ForEach(store.rootBoards) { root in
-                BeamTreeView(board: root, depth: 0)
-            }
-            HStack(spacing: 8) {
-                legend(color: .orange, text: "固定おもり")
-                legend(color: .blue, text: "移動できるおもり")
-                legend(color: store.palette.accent, text: "接続糸")
-            }
-            .padding(.top, 4)
-        }
-    }
-
-    private func legend(color: Color, text: String) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(.caption2).foregroundStyle(store.palette.secondaryText)
-        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var actionArea: some View {
@@ -142,125 +117,159 @@ struct GameView: View {
     }
 }
 
-private struct BeamTreeView: View {
-    @EnvironmentObject private var store: GameStore
+private struct BeamNodeLayout: Identifiable {
     let board: BalanceBoard
-    let depth: Int
-    @State private var dragOrigins: [UUID: Int] = [:]
-    @State private var beamAngle: Double = 0
+    let center: CGPoint
+    var id: UUID { board.id }
+}
 
-    private var children: [BalanceBoard] { store.children(of: board) }
+private struct ConnectedBeamCanvas: View {
+    @EnvironmentObject private var store: GameStore
+    @State private var dragOrigins: [UUID: Int] = [:]
+
+    private let rowSpacing: CGFloat = 166
+    private var maxDepth: Int {
+        func depth(of board: BalanceBoard) -> Int {
+            guard let parentID = board.parentID,
+                  let parent = store.boards.first(where: { $0.id == parentID }) else { return 0 }
+            return depth(of: parent) + 1
+        }
+        return store.boards.map(depth(of:)).max() ?? 0
+    }
 
     var body: some View {
-        VStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("天秤 \(board.number)")
-                        .font(.headline).foregroundStyle(store.palette.primaryText)
-                    Spacer()
-                    Text("総荷重 \(board.totalMass) kg")
-                        .font(.caption.bold()).foregroundStyle(store.palette.secondaryText)
-                }
-                GeometryReader { geo in
-                    let center = geo.size.width / 2
-                    let unit = (geo.size.width - 64) / 8
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(store.palette.accent)
-                            .frame(width: geo.size.width - 28, height: 9)
-                            .position(x: center, y: 90)
-                            .rotationEffect(.radians(beamAngle), anchor: UnitPoint(x: 0.5, y: 0.5))
-                        ForEach(board.weights) { weight in
-                            let x = center + CGFloat(weight.position) * unit
-                            Rectangle()
-                                .fill(weight.isMovable ? Color.blue : Color.orange)
-                                .frame(width: 2, height: 22)
-                                .position(x: x, y: 75)
-                            weightChip(weight)
-                                .position(x: x, y: 48)
-                                .gesture(DragGesture(minimumDistance: 0)
-                                    .onChanged { value in
-                                        guard weight.isMovable, !store.solved else { return }
-                                        let origin = dragOrigins[weight.id] ?? {
-                                            dragOrigins[weight.id] = weight.position
-                                            return weight.position
-                                        }()
-                                        let steps = Int((value.translation.width / unit).rounded())
-                                        store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
-                                    }
-                                    .onEnded { _ in dragOrigins.removeValue(forKey: weight.id) })
-                        }
-                        Circle().fill(store.palette.accent).frame(width: 13, height: 13).position(x: center, y: 90)
-                        Path { path in
-                            path.move(to: CGPoint(x: center, y: 98))
-                            path.addLine(to: CGPoint(x: center - 18, y: 126))
-                            path.addLine(to: CGPoint(x: center + 18, y: 126))
-                            path.closeSubpath()
-                        }
-                        .fill(store.palette.accent.opacity(0.65))
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let beamWidth = min(width * 0.62, 244)
+            let height = CGFloat(maxDepth + 1) * rowSpacing + 34
+            let nodes = makeLayouts(width: width, beamWidth: beamWidth)
+
+            ZStack(alignment: .topLeading) {
+                // All cords are drawn in the same shared field, connecting beam to beam.
+                Path { path in
+                    for node in nodes {
+                        guard let parentID = node.board.parentID,
+                              let parent = nodes.first(where: { $0.id == parentID }) else { continue }
+                        let attachX = parent.center.x + CGFloat(node.board.parentPosition) * beamWidth / 8
+                        let attach = CGPoint(x: attachX, y: parent.center.y + 13)
+                        let pivot = CGPoint(x: node.center.x, y: node.center.y - 23)
+                        path.move(to: attach)
+                        path.addLine(to: pivot)
                     }
                 }
-                .frame(height: 132)
-                HStack {
-                    torqueLabel("左", value: board.leftMoment, color: .orange)
-                    Spacer()
-                    torqueLabel("右", value: board.rightMoment, color: .blue)
-                }
-                Text(board.isBalanced ? "この梁のモーメントは均衡" : (board.momentDifference > 0 ? "右側のモーメントが大きい" : "左側のモーメントが大きい"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(store.palette.secondaryText)
-            }
-            .padding(14)
-            .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 16))
-            .onAppear { animateBeam() }
-            .onChange(of: board.momentDifference) { _, _ in animateBeam() }
+                .stroke(store.palette.accent.opacity(0.85), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
 
-            if !children.isEmpty {
-                HStack(spacing: 0) {
-                    Rectangle().fill(store.palette.accent.opacity(0.65)).frame(width: 2, height: 18)
-                    Text(children.count == 1 ? "糸で下の天秤へ接続" : "糸が \(children.count) 方向へ分岐")
-                        .font(.caption2.weight(.semibold)).foregroundStyle(store.palette.accent)
-                        .padding(.leading, 7)
+                ForEach(nodes) { node in
+                    beamNode(node, beamWidth: beamWidth)
+                        .position(node.center)
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(children) { child in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(spacing: 6) {
-                                Image(systemName: child.parentPosition < 0 ? "arrow.down.left" : "arrow.down.right")
-                                    .font(.caption2.bold())
-                                Text(child.parentPosition < 0 ? "左側の糸で接続" : "右側の糸で接続")
-                                    .font(.caption2.weight(.semibold))
-                            }
-                            .foregroundStyle(store.palette.accent)
-                            BeamTreeView(board: child, depth: depth + 1)
-                        }
+            }
+            .frame(width: width, height: height, alignment: .topLeading)
+            .background(store.palette.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: 12) {
+                    legend(color: .orange, text: "固定")
+                    legend(color: .blue, text: "移動")
+                    legend(color: store.palette.accent, text: "接続糸")
+                }
+                .padding(12)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .frame(height: height)
+        }
+        .frame(height: CGFloat(maxDepth + 1) * rowSpacing + 34)
+    }
+
+    private func makeLayouts(width: CGFloat, beamWidth: CGFloat) -> [BeamNodeLayout] {
+        guard let root = store.rootBoards.first else { return [] }
+        var result: [BeamNodeLayout] = []
+        let centerX = width / 2
+
+        func place(_ board: BalanceBoard, x: CGFloat, depth: Int, span: CGFloat) {
+            let center = CGPoint(x: x, y: 78 + CGFloat(depth) * rowSpacing)
+            result.append(BeamNodeLayout(board: board, center: center))
+            let children = store.children(of: board)
+            if children.count == 1, let child = children.first {
+                let direction: CGFloat = child.parentPosition < 0 ? -1 : 1
+                place(child, x: min(width - beamWidth * 0.36, max(beamWidth * 0.36, x + direction * span * 0.20)),
+                      depth: depth + 1, span: span * 0.72)
+            } else if children.count > 1 {
+                for child in children {
+                    let direction: CGFloat = child.parentPosition < 0 ? -1 : 1
+                    place(child, x: x + direction * span * 0.24,
+                          depth: depth + 1, span: span * 0.58)
+                }
+            }
+        }
+
+        place(root, x: centerX, depth: 0, span: min(width * 0.72, 300))
+        return result
+    }
+
+    private func beamNode(_ node: BeamNodeLayout, beamWidth: CGFloat) -> some View {
+        let board = node.board
+        return VStack(spacing: 4) {
+            HStack(spacing: 5) {
+                Text("天秤 \\(board.number)")
+                    .font(.caption.bold()).foregroundStyle(store.palette.primaryText)
+                Text("\\(board.totalMass)kg")
+                    .font(.caption2.bold()).foregroundStyle(store.palette.secondaryText)
+            }
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(store.palette.background, in: Capsule())
+
+            ZStack {
+                Capsule().fill(store.palette.accent).frame(width: beamWidth, height: 8)
+                ForEach(board.weights) { weight in
+                    let xOffset = CGFloat(weight.position) * beamWidth / 8
+                    VStack(spacing: 1) {
+                        Image(systemName: weight.isMovable ? "arrow.left.and.right.circle.fill" : "lock.fill")
+                            .font(.system(size: 10, weight: .bold))
+                        Text("\\(weight.mass)kg").font(.system(size: 10, weight: .heavy, design: .rounded))
                     }
+                    .foregroundStyle(weight.isMovable ? Color.blue : Color.orange)
+                    .frame(width: 43, height: 34)
+                    .background((weight.isMovable ? Color.blue : Color.orange).opacity(0.13),
+                                in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8)
+                        .stroke((weight.isMovable ? Color.blue : Color.orange).opacity(0.55), lineWidth: 1))
+                    .offset(x: xOffset, y: -25)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 2)
+                        .onChanged { value in
+                            guard weight.isMovable, !store.solved else { return }
+                            let origin = dragOrigins[weight.id] ?? {
+                                dragOrigins[weight.id] = weight.position
+                                return weight.position
+                            }()
+                            let unit = beamWidth / 8
+                            let steps = Int((value.translation.width / unit).rounded())
+                            store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
+                        }
+                        .onEnded { _ in dragOrigins.removeValue(forKey: weight.id) })
                 }
-                .padding(.leading, depth == 0 ? 0 : 8)
+                Circle().fill(store.palette.accent).frame(width: 12, height: 12)
+                Image(systemName: "triangle.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(store.palette.accent.opacity(0.72))
+                    .offset(y: 16)
             }
+            HStack(spacing: 12) {
+                Text("左 \\(board.leftMoment)")
+                Text("右 \\(board.rightMoment)")
+                Text(board.isBalanced ? "均衡" : "調整中")
+                    .foregroundStyle(board.isBalanced ? store.palette.accent : store.palette.secondaryText)
+            }
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .foregroundStyle(store.palette.secondaryText)
         }
+        .frame(width: beamWidth + 12, height: 112)
     }
 
-    private func weightChip(_ weight: BalanceWeight) -> some View {
-        let tint: Color = weight.isMovable ? .blue : .orange
-        return VStack(spacing: 1) {
-            Image(systemName: weight.isMovable ? "arrow.left.and.right.circle.fill" : "lock.fill")
-                .font(.system(size: 10, weight: .bold))
-            Text("\(weight.mass)kg").font(.system(size: 10, weight: .heavy, design: .rounded))
+    private func legend(color: Color, text: String) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(text).font(.caption2).foregroundStyle(store.palette.secondaryText)
         }
-        .foregroundStyle(tint)
-        .frame(width: 46, height: 38)
-        .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(tint.opacity(0.55), lineWidth: 1))
-    }
-
-    private func torqueLabel(_ title: String, value: Int, color: Color) -> some View {
-        Text("\(title)側 \(value) kg・目盛")
-            .font(.caption2.bold()).foregroundStyle(color)
-    }
-
-    private func animateBeam() {
-        let angle = min(0.30, max(-0.30, Double(board.momentDifference) * 0.008))
-        withAnimation(.interpolatingSpring(stiffness: 42, damping: 7)) { beamAngle = angle }
     }
 }
