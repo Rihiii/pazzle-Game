@@ -6,7 +6,7 @@ struct GameView: View {
 
     var body: some View {
         ScreenContainer(
-            title: hasStarted ? "LEVEL \\(store.level)" : "Physics Puzzle",
+            title: hasStarted ? "LEVEL \(store.level)" : "Physics Puzzle",
             subtitle: hasStarted ? "ひとつの画面で、つながった天秤全体を操作" : "つり合いの法則を見つけよう"
         ) {
             if hasStarted {
@@ -43,8 +43,8 @@ struct GameView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("CURRENT LEVEL").font(.caption.bold()).tracking(1.4).foregroundStyle(store.palette.secondaryText)
-                Text("LEVEL \\(store.level)").font(.system(size: 38, weight: .bold, design: .rounded)).foregroundStyle(store.palette.primaryText)
-                Label("\\(store.puzzle.topology.title) ・ 天秤 \\(store.boards.count)台", systemImage: "point.3.connected.trianglepath.dotted")
+                Text("LEVEL \(store.level)").font(.system(size: 38, weight: .bold, design: .rounded)).foregroundStyle(store.palette.primaryText)
+                Label("\(store.puzzle.topology.title) ・ 天秤 \(store.boards.count)台", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.accent)
                 Text(store.puzzle.topology.description)
                     .font(.subheadline).foregroundStyle(store.palette.secondaryText)
@@ -76,7 +76,7 @@ struct GameView: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Label(store.puzzle.topology.title, systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.accent)
-                Text("接続された天秤：\\(store.boards.count)台")
+                Text("接続された天秤：\(store.boards.count)台")
                     .font(.caption).foregroundStyle(store.palette.secondaryText)
             }
         }
@@ -210,9 +210,9 @@ private struct ConnectedBeamCanvas: View {
         let board = node.board
         return VStack(spacing: 4) {
             HStack(spacing: 5) {
-                Text("天秤 \\(board.number)")
+                Text("天秤 \(board.number)")
                     .font(.caption.bold()).foregroundStyle(store.palette.primaryText)
-                Text("\\(board.totalMass)kg")
+                Text("\(board.totalMass)kg")
                     .font(.caption2.bold()).foregroundStyle(store.palette.secondaryText)
             }
             .padding(.horizontal, 9).padding(.vertical, 4)
@@ -225,7 +225,7 @@ private struct ConnectedBeamCanvas: View {
                     VStack(spacing: 1) {
                         Image(systemName: weight.isMovable ? "arrow.left.and.right.circle.fill" : "lock.fill")
                             .font(.system(size: 10, weight: .bold))
-                        Text("\\(weight.mass)kg").font(.system(size: 10, weight: .heavy, design: .rounded))
+                        Text("\(weight.mass)kg").font(.system(size: 10, weight: .heavy, design: .rounded))
                     }
                     .foregroundStyle(weight.isMovable ? Color.blue : Color.orange)
                     .frame(width: 43, height: 34)
@@ -255,8 +255,8 @@ private struct ConnectedBeamCanvas: View {
                     .offset(y: 16)
             }
             HStack(spacing: 12) {
-                Text("左 \\(board.leftMoment)")
-                Text("右 \\(board.rightMoment)")
+                Text("左 \(board.leftMoment)")
+                Text("右 \(board.rightMoment)")
                 Text(board.isBalanced ? "均衡" : "調整中")
                     .foregroundStyle(board.isBalanced ? store.palette.accent : store.palette.secondaryText)
             }
