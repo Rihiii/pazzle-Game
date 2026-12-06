@@ -178,8 +178,9 @@ private struct BeamTreeView: View {
                                 .position(x: x, y: 75)
                             weightChip(weight)
                                 .position(x: x, y: 48)
-                                .gesture(weight.isMovable && !store.solved ? DragGesture(minimumDistance: 0)
+                                .gesture(DragGesture(minimumDistance: 0)
                                     .onChanged { value in
+                                        guard weight.isMovable, !store.solved else { return }
                                         let origin = dragOrigins[weight.id] ?? {
                                             dragOrigins[weight.id] = weight.position
                                             return weight.position
@@ -187,8 +188,7 @@ private struct BeamTreeView: View {
                                         let steps = Int((value.translation.width / unit).rounded())
                                         store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
                                     }
-                                    .onEnded { _ in dragOrigins.removeValue(forKey: weight.id) }
-                                    : nil)
+                                    .onEnded { _ in dragOrigins.removeValue(forKey: weight.id) })
                         }
                         Circle().fill(store.palette.accent).frame(width: 13, height: 13).position(x: center, y: 90)
                         Path { path in

@@ -54,24 +54,23 @@ struct BalancePuzzle: Identifiable {
         let topology: BalanceTopology = safeLevel.isMultiple(of: 2) ? .branching : .chain
         var boards: [BalanceBoard] = []
 
-        func addChain(parentID: UUID?, parentPosition: Int, depth: Int, nextNumber: inout Int) -> UUID {
+        func addChain(parentID: UUID?, parentPosition: Int, depth: Int, nextNumber: inout Int) -> (id: UUID, mass: Int) {
             let id = UUID()
             let number = nextNumber
             nextNumber += 1
-            let childID: UUID? = depth > 1
-                ? addChain(parentID: id, parentPosition: 1, depth: depth - 1, nextNumber: &nextNumber)
-                : nil
-            // In a chain, the child assembly hangs on the right. The fixed load
-            // is chosen so the movable 1 kg weight balances at position +2.
-            // Its starting position is +4, so the puzzle begins unsolved.
-            let childMass = childID.flatMap { child in boards.first(where: { $0.id == child })?.totalMass } ?? 0
+            let childMass = depth > 1
+                ? addChain(parentID: id, parentPosition: 1, depth: depth - 1, nextNumber: &nextNumber).mass
+                : 0
+            // The child assembly hangs on the right. The fixed load is sized
+            // so the movable 1 kg weight balances at +2; it starts at +4.
             let fixedMass = max(2, childMass + 2)
             let weights = [
                 BalanceWeight(mass: fixedMass, position: -1, isMovable: false),
                 BalanceWeight(mass: 1, position: 4, isMovable: true)
             ]
-            boards.append(BalanceBoard(id: id, number: number, parentID: parentID, parentPosition: parentPosition, weights: weights))
-            return id
+            let totalMass = fixedMass + 1 + childMass
+            boards.append(BalanceBoard(id: id, number: number, parentID: parentID, parentPosition: parentPosition, weights: weights, totalMass: totalMass))
+            return (id, totalMass)
         }
 
         if topology == .chain {
@@ -79,7 +78,7 @@ struct BalancePuzzle: Identifiable {
             var number = 1
             _ = addChain(parentID: nil, parentPosition: 0, depth: count, nextNumber: &number)
         } else {
-            let depth = min(3, 1 + safeLevel / 4)
+            let depth = min(3, 2 + max(0, safeLevel - 2) / 4)
             func addBranch(parentID: UUID?, parentPosition: Int, depth: Int, number: inout Int) -> UUID {
                 let id = UUID()
                 let currentNumber = number
