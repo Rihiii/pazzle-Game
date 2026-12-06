@@ -8,15 +8,16 @@ on:
   workflow_dispatch:
     inputs:
       session_minutes:
-        description: "Simulator session duration"
+        description: "Simulator session duration (minutes; 330 leaves setup/cleanup time within the 6-hour job limit)"
         type: choice
         required: true
-        default: "20"
+        default: "330"
         options:
           - "10"
           - "20"
           - "30"
           - "45"
+          - "330"
 
 permissions:
   contents: read
@@ -29,7 +30,7 @@ jobs:
   simulator:
     name: Build and expose the iOS Simulator
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 360
     env:
       SIMULATOR_WEB_PASSWORD: ${{ secrets.SIMULATOR_WEB_PASSWORD }}
 
@@ -385,7 +386,7 @@ jobs:
             echo "- Login user: `simulator`"
             echo "- Login password: the repository Actions secret `SIMULATOR_WEB_PASSWORD`"
             echo "- Touch the start button, then drag the blue weights directly on the Simulator image."
-            echo "- The session automatically ends after ${{ inputs.session_minutes || '10' }} minutes."
+            echo "- The session automatically ends after ${{ inputs.session_minutes || '330' }} minutes."
             echo "- You can stop early with the separate **Stop Browser Simulator** workflow."
             echo
             echo "The temporary URL stops working when this workflow ends."
@@ -397,7 +398,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SESSION_SECONDS=$((${{ inputs.session_minutes || '10' }} * 60))
+          SESSION_SECONDS=$((${{ inputs.session_minutes || '330' }} * 60))
           echo "Browser Simulator will remain available for ${SESSION_SECONDS} seconds."
           sleep "$SESSION_SECONDS"
 
