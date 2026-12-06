@@ -79,7 +79,7 @@ class Handler(BaseHTTPRequestHandler):
         return (
             separator == ":"
             and hmac.compare_digest(username, "simulator")
-            and hmac.compare_digest(password, PASSWORD)
+            and hmac.compare_digest(password.encode("utf-8"), PASSWORD.encode("utf-8"))
         )
 
     def require_auth(self) -> bool:
