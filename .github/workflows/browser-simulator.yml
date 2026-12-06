@@ -330,24 +330,25 @@ jobs:
         run: |
           set -euo pipefail
           TUNNEL_URL=""
+          MAX_ATTEMPTS=5
 
-          # Quick Tunnels can be rate-limited (HTTP 429). Retry with backoff
-          # and stop polling early when cloudflared reports a provisioning error.
-          for tunnel_attempt in 1 2 3; do
-            echo "Starting Cloudflare Quick Tunnel attempt ${tunnel_attempt}/3."
+          # Tunnelstore can rate-limit Quick Tunnel provisioning (HTTP 429).
+          # Use a longer cooldown between attempts to avoid hammering the service.
+          for tunnel_attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+            echo "Starting Cloudflare Quick Tunnel attempt ${tunnel_attempt}/${MAX_ATTEMPTS}."
             rm -f /tmp/physics-puzzle-cloudflared.log
             nohup cloudflared tunnel --url http://127.0.0.1:8765 --no-autoupdate \
               > /tmp/physics-puzzle-cloudflared.log 2>&1 &
             TUNNEL_PID=$!
             echo "$TUNNEL_PID" > /tmp/physics-puzzle-cloudflared.pid
 
-            for poll in $(seq 1 30); do
-              TUNNEL_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/physics-puzzle-cloudflared.log | head -n 1 || true)"
+            for poll in $(seq 1 45); do
+              TUNNEL_URL="$(grep -Eo 'https://[a-z0-9-]+\\.trycloudflare\\.com' /tmp/physics-puzzle-cloudflared.log | head -n 1 || true)"
               if [ -n "$TUNNEL_URL" ]; then
                 break
               fi
-              if grep -Eqi 'status 429|provisioning failed|tunnelstore request failed|ERR_' /tmp/physics-puzzle-cloudflared.log; then
-                echo "Cloudflare reported a tunnel provisioning error; ending this attempt early."
+              if grep -Eqi 'status 429|HTTP 429|provisioning failed|tunnelstore request failed' /tmp/physics-puzzle-cloudflared.log; then
+                echo "Cloudflare Tunnelstore returned a provisioning/rate-limit error."
                 break
               fi
               if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
@@ -361,21 +362,28 @@ jobs:
               break
             fi
 
-            echo "--- Cloudflare attempt ${tunnel_attempt} log ---"
+            echo "--- Cloudflare attempt ${tunnel_attempt} diagnostic log ---"
             cat /tmp/physics-puzzle-cloudflared.log || true
             kill "$TUNNEL_PID" 2>/dev/null || true
-            if [ "$tunnel_attempt" -lt 3 ]; then
-              BACKOFF=$((tunnel_attempt * 20))
-              echo "Retrying after ${BACKOFF}s."
+            for cleanup_wait in $(seq 1 5); do
+              kill -0 "$TUNNEL_PID" 2>/dev/null || break
+              sleep 1
+            done
+
+            if [ "$tunnel_attempt" -lt "$MAX_ATTEMPTS" ]; then
+              BACKOFF=$((tunnel_attempt * 60))
+              echo "Waiting ${BACKOFF}s before the next Cloudflare attempt."
               sleep "$BACKOFF"
             fi
           done
 
           if [ -z "$TUNNEL_URL" ]; then
-            echo "Cloudflare temporary tunnel could not be created after 3 attempts." >&2
+            echo "Cloudflare Quick Tunnel could not be provisioned after ${MAX_ATTEMPTS} attempts." >&2
+            echo "The Simulator build and local browser server completed, but Cloudflare did not issue a public URL." >&2
             exit 1
           fi
 
+          echo "TUNNEL_URL=$TUNNEL_URL" >> "$GITHUB_ENV"
           {
             echo "## Browser-operated iOS Simulator"
             echo
@@ -392,7 +400,7 @@ jobs:
             echo "The temporary URL stops working when this workflow ends."
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "Temporary authenticated browser endpoint is ready."
+          echo "Temporary authenticated browser endpoint is ready: $TUNNEL_URL"
 
       - name: Keep the interactive session alive
         shell: bash
