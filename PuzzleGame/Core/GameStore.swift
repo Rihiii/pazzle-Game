@@ -73,7 +73,7 @@ final class GameStore: ObservableObject {
     var momentDifference: Int { rightMoment - leftMoment }
     var isBalanced: Bool { momentDifference == 0 }
     var totalSolved: Int { records.count }
-    var bestLevel: Int { max(level, records.map(\\.level).max() ?? 1) }
+    var bestLevel: Int { max(level, records.map(\.level).max() ?? 1) }
 
     init() {
         let saved = max(1, UserDefaults.standard.integer(forKey: levelKey))
