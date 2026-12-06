@@ -222,14 +222,18 @@ private struct BeamTreeView: View {
                         .font(.caption2.weight(.semibold)).foregroundStyle(store.palette.accent)
                         .padding(.leading, 7)
                 }
-                HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(children) { child in
-                        VStack(spacing: 5) {
-                            Text(child.parentPosition < 0 ? "左側の糸" : "右側の糸")
-                                .font(.caption2).foregroundStyle(store.palette.secondaryText)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 6) {
+                                Image(systemName: child.parentPosition < 0 ? "arrow.down.left" : "arrow.down.right")
+                                    .font(.caption2.bold())
+                                Text(child.parentPosition < 0 ? "左側の糸で接続" : "右側の糸で接続")
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(store.palette.accent)
                             BeamTreeView(board: child, depth: depth + 1)
                         }
-                        .frame(maxWidth: .infinity)
                     }
                 }
                 .padding(.leading, depth == 0 ? 0 : 8)
