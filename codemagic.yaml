@@ -65,4 +65,3 @@ workflows:
     artifacts:
       - PuzzleGame-unsigned.ipa
       - /tmp/xcodebuild_logs/*.log
-      - build/Build/Products/Release-iphoneos/PuzzleGame.app
