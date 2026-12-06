@@ -50,10 +50,9 @@ workflows:
           echo "Starting unsigned iOS Release build..."
           echo "Full build log: $BUILD_LOG"
 
-          # Temporarily disable errexit so the Xcode exit code can be captured
-          # and useful diagnostics can be printed before this step fails.
-          set +e
-          xcodebuild \
+          # Keep the verbose Xcode progress log out of the Codemagic console.
+          # Print only actionable diagnostics after the build has finished.
+          if xcodebuild \
             -project PuzzleGame.xcodeproj \
             -scheme PuzzleGame \
             -sdk iphoneos \
@@ -63,21 +62,30 @@ workflows:
             -resultBundlePath "$RESULT_BUNDLE" \
             -showBuildTimingSummary \
             CODE_SIGNING_ALLOWED=NO \
-            build 2>&1 | tee "$BUILD_LOG"
-          BUILD_STATUS=${PIPESTATUS[0]}
-          set -e
+            build > "$BUILD_LOG" 2>&1; then
+            BUILD_STATUS=0
+          else
+            BUILD_STATUS=$?
+          fi
 
           if [ "$BUILD_STATUS" -ne 0 ]; then
             echo ""
             echo "============================================================"
             echo "XCODEBUILD FAILED (exit code: $BUILD_STATUS)"
-            echo "Relevant compiler/build errors (with surrounding lines):"
+            echo "Compiler errors only (with 3 lines of context):"
             echo "============================================================"
             if [ -s "$BUILD_LOG" ]; then
-              grep -n -C 6 -E '(^|[[:space:]])error:|fatal error:|BUILD FAILED|SwiftCompile|CompileSwift' "$BUILD_LOG" || true
+              ERROR_COUNT=$(grep -c -E '(^|[[:space:]])(fatal )?error:' "$BUILD_LOG" || true)
+              if [ "$ERROR_COUNT" -gt 0 ]; then
+                echo "Found $ERROR_COUNT error line(s)."
+                grep -n -B 3 -A 3 -E '(^|[[:space:]])(fatal )?error:' "$BUILD_LOG" || true
+              else
+                echo "No standard compiler error line found. Last 80 lines:"
+                tail -n 80 "$BUILD_LOG"
+              fi
               echo ""
-              echo "Last 100 lines of the complete build log:"
-              tail -n 100 "$BUILD_LOG"
+              echo "Build summary:"
+              grep -E '\*\* BUILD (FAILED|SUCCEEDED) \*\*|warning:|error:' "$BUILD_LOG" | tail -n 40 || true
             else
               echo "Build log is empty or was not created."
             fi
