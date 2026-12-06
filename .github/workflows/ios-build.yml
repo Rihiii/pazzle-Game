@@ -2,7 +2,9 @@ name: iOS Build and IPA Export
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - diagnostics/micro-simulator-steps
   workflow_dispatch:
 
 permissions:
