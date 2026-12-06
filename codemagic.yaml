@@ -70,12 +70,24 @@ workflows:
 
           INFO="$CM_BUILD_DIR/Payload/PuzzleGame.app/Info.plist"
           plutil -lint "$INFO"
+
+          # Keep the app installable by ensuring required version metadata exists.
+          if ! /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c 'Add :CFBundleVersion string 1' "$INFO"
+          fi
+          if ! /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c 'Add :CFBundleShortVersionString string 1.0' "$INFO"
+          fi
+
           EXECUTABLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO")
           test -n "$EXECUTABLE"
           test -f "$CM_BUILD_DIR/Payload/PuzzleGame.app/$EXECUTABLE"
           BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO")
           test "$BUNDLE_ID" = "com.rihiii.physicspuzzle"
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO"
+          BUILD_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO")
+          SHORT_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO")
+          echo "CFBundleVersion=$BUILD_VERSION"
+          echo "CFBundleShortVersionString=$SHORT_VERSION"
           /usr/bin/lipo -verify_arch arm64 "$CM_BUILD_DIR/Payload/PuzzleGame.app/$EXECUTABLE"
 
           # An IPA is a ZIP whose root contains Payload/<AppName>.app.
@@ -100,12 +112,12 @@ workflows:
           cp PuzzleGame-unsigned.ipa delivery/
           cat > delivery/README.txt <<'EOF'
           Physics Puzzle - AltStore import
-          
+
           1. Extract this ZIP in the iPhone Files app.
           2. The extracted item you need is PuzzleGame-unsigned.ipa.
           3. In AltStore, use My Apps > + and select that IPA.
           4. Do not rename the IPA and do not open the IPA in Safari.
-          
+
           This IPA is intentionally unsigned. AltStore must sign it during installation.
           EOF
 
