@@ -315,12 +315,13 @@ private struct ConnectedBeamCanvas: View {
 
         var result: [BeamNodeLayout] = []
         var leafIndex = 0
-        var maximumDepth = 0
+        var minimumX: CGFloat = 0
+        var maximumX: CGFloat = 0
 
-        // Place each generation in a new horizontal column. Branches receive
-        // separate vertical lanes, so the system grows in both directions.
-        func place(_ board: BalanceBoard, depth: Int) -> CGFloat {
-            maximumDepth = max(maximumDepth, depth)
+        // Each child is positioned so its suspension eyelet is directly below
+        // the exact point where its cord leaves the parent beam. This keeps
+        // every cord vertical while branch points naturally spread sideways.
+        func place(_ board: BalanceBoard, depth: Int, centerX: CGFloat) -> CGFloat {
             let children = store.children(of: board)
             let y: CGFloat
 
@@ -328,20 +329,34 @@ private struct ConnectedBeamCanvas: View {
                 y = 112 + CGFloat(leafIndex) * rowSpacing
                 leafIndex += 1
             } else {
-                let childYs = children.map { place($0, depth: depth + 1) }
+                let childYs = children.map { child in
+                    let childX = centerX
+                        + CGFloat(child.parentPosition - child.supportPosition) * beamWidth / 8
+                    return place(child, depth: depth + 1, centerX: childX)
+                }
                 y = childYs.reduce(0, +) / CGFloat(childYs.count)
             }
 
-            let center = CGPoint(
-                x: 150 + CGFloat(depth) * columnSpacing,
-                y: y
-            )
-            result.append(BeamNodeLayout(board: board, center: center, depth: depth))
+            minimumX = min(minimumX, centerX)
+            maximumX = max(maximumX, centerX)
+            result.append(BeamNodeLayout(
+                board: board,
+                center: CGPoint(x: centerX, y: y),
+                depth: depth
+            ))
             return y
         }
 
-        _ = place(root, depth: 0)
-        let width = max(360, 300 + CGFloat(maximumDepth) * columnSpacing)
+        _ = place(root, depth: 0, centerX: 0)
+        let horizontalOffset = 150 - minimumX
+        result = result.map { node in
+            BeamNodeLayout(
+                board: node.board,
+                center: CGPoint(x: node.center.x + horizontalOffset, y: node.center.y),
+                depth: node.depth
+            )
+        }
+        let width = max(360, maximumX - minimumX + 300)
         let height = max(300, 150 + CGFloat(max(1, leafIndex)) * rowSpacing)
         return (result, width, height)
     }
