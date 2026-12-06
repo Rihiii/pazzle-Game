@@ -1,0 +1,67 @@
+workflows:
+  puzzle-game-unsigned-ipa:
+    name: Physics Puzzle - Unsigned IPA
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+
+    environment:
+      xcode: 26.3
+
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+
+    scripts:
+      - name: Check build environment
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        script: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          xcodegen generate
+          test -d PuzzleGame.xcodeproj
+          xcodebuild -list -project PuzzleGame.xcodeproj
+
+      - name: Build unsigned iOS app
+        script: |
+          set -euo pipefail
+          mkdir -p /tmp/xcodebuild_logs
+          xcodebuild \
+            -project PuzzleGame.xcodeproj \
+            -scheme PuzzleGame \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee /tmp/xcodebuild_logs/iphoneos-build.log
+          test -d build/Build/Products/Release-iphoneos/PuzzleGame.app
+
+      - name: Package unsigned IPA
+        script: |
+          set -euo pipefail
+          rm -rf Payload PuzzleGame-unsigned.ipa
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PuzzleGame.app Payload/PuzzleGame.app
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload PuzzleGame-unsigned.ipa
+          test -s PuzzleGame-unsigned.ipa
+          file PuzzleGame-unsigned.ipa
+          shasum -a 256 PuzzleGame-unsigned.ipa
+
+    artifacts:
+      - PuzzleGame-unsigned.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - build/Build/Products/Release-iphoneos/PuzzleGame.app
