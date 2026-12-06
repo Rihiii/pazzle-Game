@@ -134,7 +134,7 @@ private struct ConnectedBeamCanvas: View {
                   let parent = store.boards.first(where: { $0.id == parentID }) else { return 0 }
             return depth(of: parent) + 1
         }
-        return store.boards.map(depth(of:)).max() ?? 0
+        return store.boards.map { depth(of: $0) }.max() ?? 0
     }
 
     var body: some View {
