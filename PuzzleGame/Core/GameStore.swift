@@ -41,14 +41,21 @@ final class GameStore: ObservableObject {
     @Published private(set) var records: [PuzzleRecord]
     @Published var selectedMass: Int?
     @Published var selectedDistance: Int?
+    @Published var selectedTheme: PuzzleTheme {
+        didSet { UserDefaults.standard.set(selectedTheme.rawValue, forKey: themeKey) }
+    }
 
     private let recordsKey = "physicsPuzzle.records.v1"
     private let levelKey = "physicsPuzzle.level.v1"
+    private let themeKey = "physicsPuzzle.theme.v1"
+
+    var palette: AppThemePalette { selectedTheme.palette }
 
     init() {
         let saved = max(1, UserDefaults.standard.integer(forKey: levelKey))
         level = saved
         puzzle = BalancePuzzle.make(level: saved)
+        selectedTheme = PuzzleTheme(rawValue: UserDefaults.standard.string(forKey: "physicsPuzzle.theme.v1") ?? "") ?? .forest
         if let data = UserDefaults.standard.data(forKey: recordsKey),
            let decoded = try? JSONDecoder().decode([PuzzleRecord].self, from: data) {
             records = decoded
