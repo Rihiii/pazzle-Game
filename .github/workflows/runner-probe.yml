@@ -1,0 +1,42 @@
+name: macOS Runner Probe
+
+on:
+  push:
+    paths:
+      - ".github/workflows/runner-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Compile standalone Swift probe (not the puzzle app)
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: Inspect macOS and Xcode environment
+        run: |
+          set -euo pipefail
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Compile and run an independent Swift file
+        run: |
+          set -euo pipefail
+          cat > RunnerProbe.swift <<'SWIFT'
+          import Foundation
+          print("GITHUB_ACTIONS_RUNNER_OK")
+          print("Swift standalone compilation succeeded.")
+          SWIFT
+          swiftc RunnerProbe.swift -o RunnerProbe
+          ./RunnerProbe | tee runner-probe-result.txt
+          grep -q "GITHUB_ACTIONS_RUNNER_OK" runner-probe-result.txt
+
+      - name: Upload diagnostic result
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-probe-result
+          path: runner-probe-result.txt
+          if-no-files-found: error
