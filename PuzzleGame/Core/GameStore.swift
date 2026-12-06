@@ -16,29 +16,49 @@ struct BalanceWeight: Identifiable {
     var moment: Int { mass * abs(position) }
 }
 
+struct BalanceBoard: Identifiable {
+    let id: UUID
+    let number: Int
+    var weights: [BalanceWeight]
+
+    var leftMoment: Int {
+        weights.filter { $0.position < 0 }.reduce(0) { $0 + $1.moment }
+    }
+    var rightMoment: Int {
+        weights.filter { $0.position > 0 }.reduce(0) { $0 + $1.moment }
+    }
+    /// Positive means the right-hand side has greater torque and must descend.
+    var momentDifference: Int { rightMoment - leftMoment }
+    var isBalanced: Bool { momentDifference == 0 }
+}
+
 struct BalancePuzzle: Identifiable {
     let id: UUID
     let level: Int
-    let initialWeights: [BalanceWeight]
+    let initialBoards: [BalanceBoard]
 
     static func make(level: Int) -> BalancePuzzle {
-        // Each pattern has a guaranteed solution. Both movable weights begin
-        // away from at least one of their target positions.
+        // Add one balance every two levels, up to four simultaneous boards.
+        let boardCount = min(4, 1 + (max(1, level) - 1) / 2)
         let patterns: [(Int, Int, Int, Int, Int, Int, Int, Int)] = [
             (3, 3, 1, 1, 2, 2, 1, 4), // 9 = 1 + 2×2 + 1×4
             (4, 3, 2, 1, 2, 3, 1, 4), // 12 = 2 + 2×3 + 1×4
             (2, 4, 1, 2, 2, 1, 1, 4), // 8 = 2 + 2×1 + 1×4
             (4, 2, 1, 1, 2, 2, 1, 3)  // 8 = 1 + 2×2 + 1×3
         ]
-        let p = patterns[(max(1, level) - 1) % patterns.count]
 
-        let weights = [
-            BalanceWeight(mass: p.0, position: -p.1, isMovable: false),
-            BalanceWeight(mass: p.2, position: p.3, isMovable: false),
-            BalanceWeight(mass: p.4, position: 4, isMovable: true),
-            BalanceWeight(mass: p.6, position: 3, isMovable: true)
-        ]
-        return BalancePuzzle(id: UUID(), level: level, initialWeights: weights)
+        let boards = (0..<boardCount).map { index -> BalanceBoard in
+            let pattern = patterns[(max(1, level) + index - 1) % patterns.count]
+            let weights = [
+                BalanceWeight(mass: pattern.0, position: -pattern.1, isMovable: false),
+                BalanceWeight(mass: pattern.2, position: pattern.3, isMovable: false),
+                BalanceWeight(mass: pattern.4, position: 4, isMovable: true),
+                BalanceWeight(mass: pattern.6, position: 3, isMovable: true)
+            ]
+            return BalanceBoard(id: UUID(), number: index + 1, weights: weights)
+        }
+
+        return BalancePuzzle(id: UUID(), level: level, initialBoards: boards)
     }
 }
 
@@ -52,7 +72,7 @@ struct PuzzleRecord: Identifiable, Codable {
 @MainActor
 final class GameStore: ObservableObject {
     @Published private(set) var puzzle: BalancePuzzle
-    @Published private(set) var weights: [BalanceWeight]
+    @Published private(set) var boards: [BalanceBoard]
     @Published private(set) var level: Int
     @Published private(set) var attempts = 0
     @Published private(set) var solved = false
@@ -67,11 +87,10 @@ final class GameStore: ObservableObject {
     private let themeKey = "physicsPuzzle.theme.v1"
 
     var palette: AppThemePalette { selectedTheme.palette }
-    var leftMoment: Int { weights.filter { $0.position < 0 }.reduce(0) { $0 + $1.moment } }
-    var rightMoment: Int { weights.filter { $0.position > 0 }.reduce(0) { $0 + $1.moment } }
-    /// Positive means the right-hand side has greater torque and must descend.
+    var leftMoment: Int { boards.reduce(0) { $0 + $1.leftMoment } }
+    var rightMoment: Int { boards.reduce(0) { $0 + $1.rightMoment } }
     var momentDifference: Int { rightMoment - leftMoment }
-    var isBalanced: Bool { momentDifference == 0 }
+    var isBalanced: Bool { boards.allSatisfy(\.isBalanced) }
     var totalSolved: Int { records.count }
     var bestLevel: Int { max(level, records.map(\.level).max() ?? 1) }
 
@@ -80,7 +99,7 @@ final class GameStore: ObservableObject {
         level = saved
         let initialPuzzle = BalancePuzzle.make(level: saved)
         puzzle = initialPuzzle
-        weights = initialPuzzle.initialWeights
+        boards = initialPuzzle.initialBoards
         selectedTheme = PuzzleTheme(rawValue: UserDefaults.standard.string(forKey: "physicsPuzzle.theme.v1") ?? "") ?? .forest
 
         if let data = UserDefaults.standard.data(forKey: recordsKey),
@@ -91,19 +110,24 @@ final class GameStore: ObservableObject {
         }
     }
 
-    func moveWeight(_ id: UUID, to proposedPosition: Int) {
+    func moveWeight(boardID: UUID, weightID: UUID, to proposedPosition: Int) {
         guard !solved,
-              let index = weights.firstIndex(where: { $0.id == id }),
-              weights[index].isMovable else { return }
+              let boardIndex = boards.firstIndex(where: { $0.id == boardID }),
+              !boards[boardIndex].isBalanced,
+              let weightIndex = boards[boardIndex].weights.firstIndex(where: { $0.id == weightID }),
+              boards[boardIndex].weights[weightIndex].isMovable else { return }
 
         let position = min(4, max(1, proposedPosition))
-        guard weights[index].position != position else { return }
-        let occupied = weights.contains { $0.id != id && $0.position == position }
+        guard boards[boardIndex].weights[weightIndex].position != position else { return }
+        let occupied = boards[boardIndex].weights.contains {
+            $0.id != weightID && $0.position == position
+        }
         guard !occupied else { return }
 
-        weights[index].position = position
+        boards[boardIndex].weights[weightIndex].position = position
         attempts += 1
-        if isBalanced {
+
+        if boards.allSatisfy(\.isBalanced) {
             completePuzzle()
         }
     }
@@ -116,7 +140,7 @@ final class GameStore: ObservableObject {
         guard solved else { return }
         level += 1
         puzzle = BalancePuzzle.make(level: level)
-        weights = puzzle.initialWeights
+        boards = puzzle.initialBoards
         attempts = 0
         solved = false
         hintStep = 0
@@ -126,7 +150,7 @@ final class GameStore: ObservableObject {
     func resetProgress() {
         level = 1
         puzzle = BalancePuzzle.make(level: 1)
-        weights = puzzle.initialWeights
+        boards = puzzle.initialBoards
         attempts = 0
         solved = false
         hintStep = 0
