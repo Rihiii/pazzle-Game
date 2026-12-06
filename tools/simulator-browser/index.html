@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080b10">
+  <title>Physics Puzzle — Simulator Remote</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: #080b10; color: #f5f7fb; padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); }
+    main { width: min(100%, 760px); margin: 0 auto; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 2px 14px; }
+    h1 { font-size: 18px; margin: 0; letter-spacing: .01em; }
+    .status { font-size: 12px; color: #aeb8c8; white-space: nowrap; }
+    .status::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #39d98a; margin-right: 7px; }
+    .screen-shell { background: #000; border: 1px solid #293242; border-radius: 22px; padding: 8px; overflow: hidden; box-shadow: 0 18px 55px #0008; }
+    #screen { display: block; width: 100%; height: min(72vh, 760px); object-fit: contain; background: #000; border-radius: 15px; touch-action: none; user-select: none; -webkit-user-drag: none; }
+    .hint { color: #aeb8c8; font-size: 13px; line-height: 1.5; margin: 12px 4px 14px; text-align: center; }
+    .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+    button { border: 1px solid #344154; border-radius: 13px; background: #182231; color: #f5f7fb; min-height: 48px; font-size: 14px; font-weight: 650; padding: 10px 8px; cursor: pointer; }
+    button.primary { background: #176b4a; border-color: #21865e; }
+    button:active { transform: scale(.98); }
+    #message { min-height: 22px; color: #aeb8c8; font-size: 12px; text-align: center; margin-top: 10px; }
+    footer { color: #738096; font-size: 11px; text-align: center; line-height: 1.5; margin-top: 10px; }
+    @media (max-width: 390px) { body { padding-left: 9px; padding-right: 9px; } .screen-shell { padding: 5px; border-radius: 17px; } #screen { border-radius: 12px; height: 68vh; } button { font-size: 12px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Physics Puzzle · iOS Simulator</h1>
+      <div class="status" id="status">接続中</div>
+    </header>
+
+    <div class="screen-shell">
+      <img id="screen" alt="実際に起動しているiPhone Simulatorの画面" draggable="false">
+    </div>
+
+    <p class="hint">画面をタップして開始。青いおもりは、そのまま指で左右にドラッグできます。</p>
+
+    <section class="controls">
+      <button class="primary" id="launch">アプリを起動</button>
+      <button id="home">ホーム画面</button>
+      <button id="refresh">画面を更新</button>
+    </section>
+    <div id="message" role="status">Simulatorの画面を読み込んでいます…</div>
+    <footer>実際のiOS Simulatorを操作しています。セッション終了後、このページと一時URLは利用できなくなります。</footer>
+  </main>
+
+  <script>
+    const screen = document.getElementById("screen");
+    const statusLabel = document.getElementById("status");
+    const message = document.getElementById("message");
+    let previousObjectUrl = null;
+    let pointerStart = null;
+    let isSending = false;
+
+    function say(text) { message.textContent = text; }
+
+    async function refreshScreen() {
+      try {
+        const response = await fetch("/api/screenshot?ts=" + Date.now(), { cache: "no-store" });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const blob = await response.blob();
+        const nextUrl = URL.createObjectURL(blob);
+        const oldUrl = previousObjectUrl;
+        previousObjectUrl = nextUrl;
+        screen.onload = () => { if (oldUrl) URL.revokeObjectURL(oldUrl); };
+        screen.src = nextUrl;
+        statusLabel.textContent = "ライブ接続";
+      } catch (error) {
+        statusLabel.textContent = "再接続中";
+        say("画面取得に失敗しました。接続を確認しています…");
+      }
+    }
+
+    function toSimulatorPoint(event) {
+      const rect = screen.getBoundingClientRect();
+      if (!screen.naturalWidth || !screen.naturalHeight) return null;
+      const scale = Math.min(rect.width / screen.naturalWidth, rect.height / screen.naturalHeight);
+      const renderedWidth = screen.naturalWidth * scale;
+      const renderedHeight = screen.naturalHeight * scale;
+      const offsetX = (rect.width - renderedWidth) / 2;
+      const offsetY = (rect.height - renderedHeight) / 2;
+      const x = (event.clientX - rect.left - offsetX) / scale;
+      const y = (event.clientY - rect.top - offsetY) / scale;
+      if (x < 0 || y < 0 || x > screen.naturalWidth || y > screen.naturalHeight) return null;
+      return { x: Math.round(x), y: Math.round(y) };
+    }
+
+    screen.addEventListener("pointerdown", event => {
+      if (isSending) return;
+      const point = toSimulatorPoint(event);
+      if (!point) return;
+      pointerStart = point;
+      screen.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+
+    screen.addEventListener("pointerup", async event => {
+      if (!pointerStart || isSending) return;
+      const end = toSimulatorPoint(event) || pointerStart;
+      const start = pointerStart;
+      pointerStart = null;
+      isSending = true;
+      try {
+        const response = await fetch("/api/gesture", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ x1: start.x, y1: start.y, x2: end.x, y2: end.y })
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        say("操作をSimulatorへ送信しました。");
+        await refreshScreen();
+      } catch (error) {
+        say("操作に失敗しました。もう一度お試しください。");
+      } finally {
+        isSending = false;
+      }
+      event.preventDefault();
+    });
+
+    screen.addEventListener("pointercancel", () => { pointerStart = null; });
+    screen.addEventListener("contextmenu", event => event.preventDefault());
+
+    async function control(action) {
+      try {
+        const response = await fetch("/api/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action })
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        say(action === "launch" ? "アプリを起動しました。" : "ホーム画面へ戻しました。");
+        setTimeout(refreshScreen, 500);
+      } catch (error) {
+        say("操作に失敗しました。");
+      }
+    }
+
+    document.getElementById("launch").addEventListener("click", () => control("launch"));
+    document.getElementById("home").addEventListener("click", () => control("home"));
+    document.getElementById("refresh").addEventListener("click", refreshScreen);
+
+    refreshScreen();
+    setInterval(() => { if (!isSending) refreshScreen(); }, 900);
+  </script>
+</body>
+</html>
