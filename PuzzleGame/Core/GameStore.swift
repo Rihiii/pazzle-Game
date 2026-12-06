@@ -34,6 +34,8 @@ struct BalanceBoard: Identifiable {
     let parentID: UUID?
     /// The cord is attached to the parent beam at this signed position.
     let parentPosition: Int
+    /// The suspension point on this beam, measured from its center (-4...4).
+    let supportPosition: Int
     var weights: [BalanceWeight]
     var leftMoment: Int = 0
     var rightMoment: Int = 0
@@ -41,6 +43,12 @@ struct BalanceBoard: Identifiable {
 
     var momentDifference: Int { rightMoment - leftMoment }
     var isBalanced: Bool { momentDifference == 0 }
+    /// Positive values rotate clockwise, lowering the right side.
+    var beamAngle: Double {
+        let denominator = Double(max(1, totalMass * 4))
+        let angle = atan(Double(momentDifference) / denominator) * 1.8
+        return min(0.32, max(-0.32, angle))
+    }
 }
 
 struct BalancePuzzle: Identifiable {
@@ -54,54 +62,57 @@ struct BalancePuzzle: Identifiable {
         let topology: BalanceTopology = safeLevel.isMultiple(of: 2) ? .branching : .chain
         var boards: [BalanceBoard] = []
 
-        func addChain(parentID: UUID?, parentPosition: Int, depth: Int, nextNumber: inout Int) -> (id: UUID, mass: Int) {
+        func addChain(parentID: UUID?, parentPosition: Int, supportPosition: Int, depth: Int, nextNumber: inout Int) -> (id: UUID, mass: Int) {
             let id = UUID()
             let number = nextNumber
             nextNumber += 1
             let childMass = depth > 1
-                ? addChain(parentID: id, parentPosition: 1, depth: depth - 1, nextNumber: &nextNumber).mass
+                ? addChain(parentID: id, parentPosition: 2, supportPosition: -1, depth: depth - 1, nextNumber: &nextNumber).mass
                 : 0
-            // The child assembly hangs on the right. The fixed load is sized
-            // so the movable 1 kg weight balances at +2; it starts at +4.
-            let fixedMass = max(2, childMass + 2)
+            // Each hanging beam pivots away from its center.
+            // Fixed and movable loads act on opposite sides of that pivot.
+            let fixedMass = 1 + childMass
+            let fixedPosition = supportPosition == 0 ? -3 : -4
             let weights = [
-                BalanceWeight(mass: fixedMass, position: -1, isMovable: false),
+                BalanceWeight(mass: fixedMass, position: fixedPosition, isMovable: false),
                 BalanceWeight(mass: 1, position: 4, isMovable: true)
             ]
             let totalMass = fixedMass + 1 + childMass
-            boards.append(BalanceBoard(id: id, number: number, parentID: parentID, parentPosition: parentPosition, weights: weights, totalMass: totalMass))
+            boards.append(BalanceBoard(id: id, number: number, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, weights: weights, totalMass: totalMass))
             return (id, totalMass)
         }
 
         if topology == .chain {
             let count = min(5, 1 + (safeLevel + 1) / 2)
             var number = 1
-            _ = addChain(parentID: nil, parentPosition: 0, depth: count, nextNumber: &number)
+            _ = addChain(parentID: nil, parentPosition: 0, supportPosition: 0, depth: count, nextNumber: &number)
         } else {
             let depth = min(3, 2 + max(0, safeLevel - 2) / 4)
-            func addBranch(parentID: UUID?, parentPosition: Int, depth: Int, number: inout Int) -> UUID {
+            func addBranch(parentID: UUID?, parentPosition: Int, supportPosition: Int, depth: Int, number: inout Int) -> UUID {
                 let id = UUID()
                 let currentNumber = number
                 number += 1
                 var childIDs: [UUID] = []
                 if depth > 1 {
-                    childIDs.append(addBranch(parentID: id, parentPosition: -1, depth: depth - 1, number: &number))
-                    childIDs.append(addBranch(parentID: id, parentPosition: 1, depth: depth - 1, number: &number))
+                    let childPositions = supportPosition == 0 ? [-3, 3] : [-3, 1]
+                    for position in childPositions {
+                        childIDs.append(addBranch(parentID: id, parentPosition: position, supportPosition: -1, depth: depth - 1, number: &number))
+                    }
                 }
                 let childMasses = childIDs.compactMap { childID in boards.first(where: { $0.id == childID })?.totalMass }
                 let totalChildMass = childMasses.reduce(0, +)
-                // Symmetric branches cancel each other's torque at the parent.
+                let fixedPosition = supportPosition == 0 ? -3 : -4
                 let weights = [
-                    BalanceWeight(mass: 2, position: -1, isMovable: false),
+                    BalanceWeight(mass: 1, position: fixedPosition, isMovable: false),
                     BalanceWeight(mass: 1, position: 4, isMovable: true)
                 ]
-                var board = BalanceBoard(id: id, number: currentNumber, parentID: parentID, parentPosition: parentPosition, weights: weights)
+                var board = BalanceBoard(id: id, number: currentNumber, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, weights: weights)
                 board.totalMass = weights.reduce(0) { $0 + $1.mass } + totalChildMass
                 boards.append(board)
                 return id
             }
             var number = 1
-            _ = addBranch(parentID: nil, parentPosition: 0, depth: depth, number: &number)
+            _ = addBranch(parentID: nil, parentPosition: 0, supportPosition: 0, depth: depth, number: &number)
         }
 
         // Rebuild the derived load and torque values from the leaves upward.
@@ -110,15 +121,16 @@ struct BalancePuzzle: Identifiable {
             if let cached = calculated[id] { return cached }
             guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0) }
             var mass = board.weights.reduce(0) { $0 + $1.mass }
-            var left = board.weights.filter { $0.position < 0 }.reduce(0) { $0 + $1.moment }
-            var right = board.weights.filter { $0.position > 0 }.reduce(0) { $0 + $1.moment }
+            var left = board.weights.filter { $0.position < board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+            var right = board.weights.filter { $0.position > board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
             for child in boards.filter({ $0.parentID == id }) {
                 let load = calculate(child.id)
                 mass += load.mass
-                if child.parentPosition < 0 {
-                    left += load.mass * abs(child.parentPosition)
-                } else {
-                    right += load.mass * abs(child.parentPosition)
+                let arm = child.parentPosition - board.supportPosition
+                if arm < 0 {
+                    left += load.mass * abs(arm)
+                } else if arm > 0 {
+                    right += load.mass * arm
                 }
             }
             let result = (mass, left, right)
@@ -197,9 +209,11 @@ final class GameStore: ObservableObject {
             $0.id != weightID && $0.position == position
         }
         guard !occupied else { return }
-        boards[boardIndex].weights[weightIndex].position = position
+        withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.68)) {
+            boards[boardIndex].weights[weightIndex].position = position
+            recalculateLoads()
+        }
         attempts += 1
-        recalculateLoads()
         if isBalanced { completePuzzle() }
     }
 
@@ -209,13 +223,14 @@ final class GameStore: ObservableObject {
             if let value = cache[id] { return value }
             guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0) }
             var mass = board.weights.reduce(0) { $0 + $1.mass }
-            var left = board.weights.filter { $0.position < 0 }.reduce(0) { $0 + $1.moment }
-            var right = board.weights.filter { $0.position > 0 }.reduce(0) { $0 + $1.moment }
+            var left = board.weights.filter { $0.position < board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+            var right = board.weights.filter { $0.position > board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
             for child in boards.filter({ $0.parentID == id }) {
                 let load = calculate(child.id)
                 mass += load.mass
-                if child.parentPosition < 0 { left += load.mass * abs(child.parentPosition) }
-                else { right += load.mass * abs(child.parentPosition) }
+                let arm = child.parentPosition - board.supportPosition
+                if arm < 0 { left += load.mass * abs(arm) }
+                else if arm > 0 { right += load.mass * arm }
             }
             let value = (mass, left, right)
             cache[id] = value
