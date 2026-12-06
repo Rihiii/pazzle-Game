@@ -1,4 +1,4 @@
-# Trigger check: pushed to main to verify the Codemagic GitHub webhook.
+# Retry trigger: request a fresh Codemagic IPA build from main.
 workflows:
   puzzle-game-unsigned-ipa:
     name: Physics Puzzle - Unsigned IPA
