@@ -60,19 +60,9 @@ jobs:
           set -euo pipefail
           brew install xcodegen cloudflared
           brew tap facebook/fb
-          brew install idb-companion
+          brew install facebook/fb/idb-companion facebook/fb/idb-cli
           xcodegen --version
           cloudflared --version
-
-      - name: Install idb client
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install Python dependencies
-        run: |
-          set -euo pipefail
-          python -m pip install --disable-pip-version-check fb-idb
           idb --help >/dev/null
           idb_companion --help >/dev/null
 
