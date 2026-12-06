@@ -215,24 +215,27 @@ private struct BalanceBoardView: View {
                                 .frame(width: 2.5, height: 25)
                                 .position(x: x, y: 113)
 
-                            weightView(weight, movable: weight.isMovable)
-                                .position(x: x, y: 78)
-                                .gesture(
-                                    weight.isMovable && !board.isBalanced
-                                    ? DragGesture(minimumDistance: 0)
-                                        .onChanged { value in
-                                            let origin = dragOrigins[weight.id] ?? {
-                                                dragOrigins[weight.id] = weight.position
-                                                return weight.position
-                                            }()
-                                            let steps = Int((value.translation.width / unit).rounded())
-                                            store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
-                                        }
-                                        .onEnded { _ in
-                                            dragOrigins.removeValue(forKey: weight.id)
-                                        }
-                                    : nil
-                                )
+                            if weight.isMovable && !board.isBalanced {
+                                weightView(weight, movable: true)
+                                    .position(x: x, y: 78)
+                                    .gesture(
+                                        DragGesture(minimumDistance: 0)
+                                            .onChanged { value in
+                                                let origin = dragOrigins[weight.id] ?? {
+                                                    dragOrigins[weight.id] = weight.position
+                                                    return weight.position
+                                                }()
+                                                let steps = Int((value.translation.width / unit).rounded())
+                                                store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
+                                            }
+                                            .onEnded { _ in
+                                                dragOrigins.removeValue(forKey: weight.id)
+                                            }
+                                    )
+                            } else {
+                                weightView(weight, movable: weight.isMovable)
+                                    .position(x: x, y: 78)
+                            }
                         }
 
                         RoundedRectangle(cornerRadius: 4)
