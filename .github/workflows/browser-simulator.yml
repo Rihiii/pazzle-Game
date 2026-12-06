@@ -1,4 +1,5 @@
 name: Browser iOS Simulator
+# A workflow-file refresh starts a fresh temporary browser Simulator session.
 
 on:
   push:
