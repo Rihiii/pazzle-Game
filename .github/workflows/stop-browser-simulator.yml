@@ -1,0 +1,35 @@
+name: Stop Browser Simulator
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  stop:
+    name: Cancel active browser Simulator session
+    runs-on: ubuntu-latest
+    steps:
+      - name: Cancel active Simulator workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          RUN_IDS="$(gh run list \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow browser-simulator.yml \
+            --status in_progress \
+            --json databaseId \
+            --jq '.[].databaseId')"
+
+          if [ -z "$RUN_IDS" ]; then
+            echo "No active browser Simulator session was found."
+            exit 0
+          fi
+
+          while IFS= read -r RUN_ID; do
+            [ -n "$RUN_ID" ] || continue
+            echo "Stopping Simulator workflow run $RUN_ID"
+            gh run cancel "$RUN_ID" --repo "$GITHUB_REPOSITORY"
+          done <<< "$RUN_IDS"
