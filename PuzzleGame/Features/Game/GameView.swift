@@ -6,7 +6,7 @@ struct GameView: View {
 
     var body: some View {
         ScreenContainer(
-            title: hasStarted ? "LEVEL \\(store.level)" : "Physics Puzzle",
+            title: hasStarted ? "LEVEL \(store.level)" : "Physics Puzzle",
             subtitle: hasStarted ? "すべての天秤をつり合わせよう" : "つり合いの法則を見つけよう"
         ) {
             if hasStarted {
@@ -45,10 +45,10 @@ struct GameView: View {
                     .font(.caption.bold())
                     .tracking(1.4)
                     .foregroundStyle(store.palette.secondaryText)
-                Text("LEVEL \\(store.level)")
+                Text("LEVEL \(store.level)")
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .foregroundStyle(store.palette.primaryText)
-                Text("このレベルでは天秤が\\(BalancePuzzle.make(level: store.level).initialBoards.count)台登場します。")
+                Text("このレベルでは天秤が\(BalancePuzzle.make(level: store.level).initialBoards.count)台登場します。")
                     .font(.subheadline)
                     .foregroundStyle(store.palette.secondaryText)
             }
@@ -86,10 +86,10 @@ struct GameView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
-                Label("\\(store.boards.count)台の天秤", systemImage: "scale.3d")
+                Label("\(store.boards.count)台の天秤", systemImage: "scale.3d")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(store.palette.accent)
-                Text("クリア：\\(store.boards.filter(\\.isBalanced).count) / \\(store.boards.count)")
+                Text("クリア：\(store.boards.filter(\.isBalanced).count) / \(store.boards.count)")
                     .font(.caption)
                     .foregroundStyle(store.palette.secondaryText)
             }
@@ -124,7 +124,7 @@ struct GameView: View {
                     .tracking(1.2)
                     .foregroundStyle(store.palette.secondaryText)
                 Spacer()
-                Text("全\\(store.boards.count)台")
+                Text("全\(store.boards.count)台")
                     .font(.caption.bold())
                     .foregroundStyle(store.palette.accent)
             }
@@ -137,7 +137,7 @@ struct GameView: View {
     private var actionArea: some View {
         VStack(spacing: 10) {
             if store.solved {
-                Label("全\\(store.boards.count)台クリア！すべての天秤がつり合いました", systemImage: "checkmark.seal.fill")
+                Label("全\(store.boards.count)台クリア！すべての天秤がつり合いました", systemImage: "checkmark.seal.fill")
                     .font(.headline)
                     .foregroundStyle(store.palette.accent)
                 Button(action: store.nextPuzzle) {
@@ -170,7 +170,7 @@ private struct BalanceBoardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("天秤 \\(board.number)")
+                Text("天秤 \(board.number)")
                     .font(.headline)
                     .foregroundStyle(store.palette.primaryText)
                 Spacer()
@@ -291,7 +291,7 @@ private struct BalanceBoardView: View {
         return VStack(spacing: 2) {
             Image(systemName: movable ? "arrow.left.and.right.circle.fill" : "lock.fill")
                 .font(.system(size: 11, weight: .bold))
-            Text("\\(weight.mass) kg")
+            Text("\(weight.mass) kg")
                 .font(.system(size: 11, weight: .heavy, design: .rounded))
         }
         .foregroundStyle(tint)
@@ -310,7 +310,7 @@ private struct BalanceBoardView: View {
                 .font(.caption2.bold())
                 .tracking(1)
                 .foregroundStyle(store.palette.secondaryText)
-            Text("\\(value)")
+            Text("\(value)")
                 .font(.system(size: 22, weight: .bold, design: .rounded))
                 .foregroundStyle(tint)
             Text("kg・目盛")
