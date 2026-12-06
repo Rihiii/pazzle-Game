@@ -1,3 +1,4 @@
+# Trigger check: pushed to main to verify the Codemagic GitHub webhook.
 workflows:
   puzzle-game-unsigned-ipa:
     name: Physics Puzzle - Unsigned IPA
@@ -39,14 +40,14 @@ workflows:
         script: |
           set -euo pipefail
           mkdir -p /tmp/xcodebuild_logs
-          xcodebuild \
-            -project PuzzleGame.xcodeproj \
-            -scheme PuzzleGame \
-            -sdk iphoneos \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
+          xcodebuild \\
+            -project PuzzleGame.xcodeproj \\
+            -scheme PuzzleGame \\
+            -sdk iphoneos \\
+            -configuration Release \\
+            -destination 'generic/platform=iOS' \\
+            -derivedDataPath build \\
+            CODE_SIGNING_ALLOWED=NO \\
             build 2>&1 | tee /tmp/xcodebuild_logs/iphoneos-build.log
           test -d build/Build/Products/Release-iphoneos/PuzzleGame.app
 
