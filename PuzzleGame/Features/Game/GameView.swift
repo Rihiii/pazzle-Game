@@ -181,7 +181,6 @@ private struct ConnectedBeamCanvas: View {
     @State private var zoomScale: CGFloat = 1.0
     private let beamWidth: CGFloat = 220
     private let nodeHeight: CGFloat = 126
-    private let columnSpacing: CGFloat = 320
     private let rowSpacing: CGFloat = 190
 
     var body: some View {
@@ -259,7 +258,7 @@ private struct ConnectedBeamCanvas: View {
                     .background(store.palette.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                 }
-                .frame(height: min(430, max(300, geometry.size.height - 48)))
+                .frame(height: min(410, max(280, geometry.size.height - 72)))
                 .background(store.palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(store.palette.secondaryText.opacity(0.18), lineWidth: 1))
 
