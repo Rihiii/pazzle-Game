@@ -113,6 +113,17 @@ jobs:
           IDB_UDID: ${{ steps.simulator.outputs.device_id }}
         run: |
           set -euo pipefail
+          python3 -m py_compile tools/simulator-browser/server.py
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("tools/simulator-browser/index.html").read_text(encoding="utf-8")
+          match = re.search(r"<script>(.*?)</script>", html, re.S)
+          if not match:
+              raise SystemExit("Browser page JavaScript block was not found.")
+          Path("/tmp/physics-puzzle-browser.js").write_text(match.group(1), encoding="utf-8")
+          PY
+          node --check /tmp/physics-puzzle-browser.js
           nohup python tools/simulator-browser/server.py \
             > /tmp/physics-puzzle-browser.log 2>&1 &
           echo $! > /tmp/physics-puzzle-browser.pid
