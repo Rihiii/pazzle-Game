@@ -15,10 +15,10 @@ struct HintsView: View {
                     Label("このステージのヒント", systemImage: "lightbulb.fill")
                         .font(.headline)
                         .foregroundStyle(store.palette.accent)
-                    Text("現在は天秤が\\(store.boards.count)台あります。各天秤を個別につり合わせてください。")
+                    Text("現在は天秤が\(store.boards.count)台あります。各天秤を個別につり合わせてください。")
                         .font(.subheadline)
                         .foregroundStyle(store.palette.secondaryText)
-                    Text("クリア済み：\\(store.boards.filter(\\.isBalanced).count) / \\(store.boards.count) 台")
+                    Text("クリア済み：\(store.boards.filter(\.isBalanced).count) / \(store.boards.count) 台")
                         .font(.caption.bold())
                         .foregroundStyle(store.palette.accent)
                 }
@@ -26,7 +26,7 @@ struct HintsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 18))
 
-                ForEach(steps.indices, id: \\.self) { index in
+                ForEach(steps.indices, id: \.self) { index in
                     HStack(alignment: .top, spacing: 13) {
                         Text(steps[index].0)
                             .font(.caption.bold())
@@ -77,11 +77,11 @@ struct HintsView: View {
             return "モーメント = 質量 × 支点からの距離"
         case 1:
             return store.boards.map {
-                "天秤\\($0.number)：左\\($0.leftMoment) / 右\\($0.rightMoment)"
+                "天秤\($0.number)：左\($0.leftMoment) / 右\($0.rightMoment)"
             }.joined(separator: "　")
         default:
             return store.boards.map {
-                "天秤\\($0.number)：差\\(abs($0.momentDifference))"
+                "天秤\($0.number)：差\(abs($0.momentDifference))"
             }.joined(separator: "　")
         }
     }
