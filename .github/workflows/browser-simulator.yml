@@ -1,6 +1,9 @@
 name: Browser iOS Simulator
 
 on:
+  push:
+    branches:
+      - diagnostics/split-simulator-steps
   workflow_dispatch:
     inputs:
       session_minutes:
