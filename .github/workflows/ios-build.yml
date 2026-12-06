@@ -36,6 +36,35 @@ jobs:
           test -d PuzzleGame.xcodeproj
           xcodebuild -list -project PuzzleGame.xcodeproj
 
+      - name: Build and launch iPhone 17 Pro Simulator
+        run: |
+          set -euo pipefail
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F'[()]' '/iPhone 17 Pro \(/ {print $2; exit}')"
+          test -n "$DEVICE_ID"
+          xcodebuild \
+            -project PuzzleGame.xcodeproj \
+            -scheme PuzzleGame \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -derivedDataPath build-simulator \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          xcrun simctl boot "$DEVICE_ID" || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" build-simulator/Build/Products/Debug-iphonesimulator/PuzzleGame.app
+          xcrun simctl launch "$DEVICE_ID" com.rihiii.physicspuzzle
+          sleep 3
+          mkdir -p simulator-output
+          xcrun simctl io "$DEVICE_ID" screenshot simulator-output/PhysicsPuzzle-iPhone17Pro.png
+
+      - name: Upload Simulator screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhysicsPuzzle-Simulator-Screenshot
+          path: simulator-output/PhysicsPuzzle-iPhone17Pro.png
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Build for physical iPhone (unsigned)
         run: |
           set -euo pipefail
