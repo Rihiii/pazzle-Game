@@ -146,22 +146,30 @@ private struct DraggableWeightMarker: View {
                     in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10)
             .stroke((movable ? Color.blue : Color.orange).opacity(0.72), lineWidth: 1.4))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        // Enlarge only the invisible touch area; keep the visible weight compact.
+        .padding(7)
+        .contentShape(Rectangle())
         // Keep the model position fixed until release so the hit target cannot run away
         // from the finger while the drag is in progress.
         .offset(x: CGFloat(weight.position) * unitWidth + dragTranslation, y: -25)
-        .gesture(
-            DragGesture(minimumDistance: 0)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 3)
                 .updating($dragTranslation) { value, state, _ in
                     guard movable && isEnabled else { return }
                     state = value.translation.width
                 }
                 .onEnded { value in
                     guard movable && isEnabled else { return }
-                    let steps = Int((value.translation.width / unitWidth).rounded())
-                    onDrop(weight.position + steps)
+                    // Slightly forgiving snap threshold: a deliberate short drag can
+                    // move one notch without requiring an exact half-beam-width swipe.
+                    let rawSteps = value.translation.width / unitWidth
+                    let snappedSteps = rawSteps >= 0
+                        ? floor(rawSteps + 0.35)
+                        : ceil(rawSteps - 0.35)
+                    onDrop(weight.position + Int(snappedSteps))
                 }
         )
+        .zIndex(movable ? 20 : 0)
         .accessibilityLabel("\(weight.mass)キログラムのおもり")
         .accessibilityHint(movable ? "左右にドラッグして位置を変更" : "固定されています")
     }
