@@ -17,3 +17,8 @@ The game mechanics are intentionally not included yet. First verify the layout o
 The GitHub Actions workflow installs XcodeGen, generates the Xcode project from `project.yml`, and builds for the iOS Simulator.
 
 Bundle identifier: `com.rihiii.physicspuzzle`
+
+
+## Browser-operated Simulator
+
+For a temporary, password-protected browser session that displays and controls the real iOS Simulator, see [the setup guide](docs/browser-simulator.md). Start it from GitHub Actions using **Browser iOS Simulator**.
