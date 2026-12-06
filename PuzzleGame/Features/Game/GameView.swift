@@ -3,22 +3,31 @@ import SwiftUI
 struct GameView: View {
     @EnvironmentObject private var store: GameStore
     @State private var hasStarted = false
+    @State private var beamAngle: Double = 0
+    @State private var dragOrigins: [UUID: Int] = [:]
 
     var body: some View {
         ScreenContainer(
-            title: hasStarted ? "LEVEL \(store.level)" : "Physics Puzzle",
-            subtitle: hasStarted ? "このレベルの天秤をつり合わせよう" : "つり合いの法則を見つけよう"
+            title: hasStarted ? "LEVEL \\(store.level)" : "Physics Puzzle",
+            subtitle: hasStarted ? "おもりを動かして天秤をつり合わせよう" : "つり合いの法則を見つけよう"
         ) {
             if hasStarted {
                 VStack(alignment: .leading, spacing: 16) {
                     levelCard
                     missionCard
                     balanceCard
-                    choicesCard
                     actionArea
                 }
             } else {
                 startScreen
+            }
+        }
+        .onChange(of: store.momentDifference) { _, difference in
+            animateBeam(for: difference)
+        }
+        .onChange(of: hasStarted) { _, started in
+            if started {
+                animateBeam(for: store.momentDifference)
             }
         }
     }
@@ -32,7 +41,7 @@ struct GameView: View {
                 Text("次の挑戦を始めよう")
                     .font(.title2.bold())
                     .foregroundStyle(store.palette.primaryText)
-                Text("重さと距離の関係を考えて、天秤を水平にしよう。")
+                Text("天秤にあるおもりを直接動かして、左右の回転させる力をそろえよう。")
                     .font(.subheadline)
                     .foregroundStyle(store.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -46,7 +55,7 @@ struct GameView: View {
                     .font(.caption.bold())
                     .tracking(1.4)
                     .foregroundStyle(store.palette.secondaryText)
-                Text("LEVEL \(store.level)")
+                Text("LEVEL \\(store.level)")
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .foregroundStyle(store.palette.primaryText)
                 Text("前回の続きからプレイできます。")
@@ -77,134 +86,228 @@ struct GameView: View {
     private var levelCard: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text("CURRENT LEVEL").font(.caption.bold()).tracking(1.3).foregroundStyle(store.palette.secondaryText)
-                Text(String(format: "%02d", store.level)).font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(store.palette.primaryText)
+                Text("CURRENT LEVEL")
+                    .font(.caption.bold())
+                    .tracking(1.3)
+                    .foregroundStyle(store.palette.secondaryText)
+                Text(String(format: "%02d", store.level))
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .foregroundStyle(store.palette.primaryText)
             }
             Spacer()
             Label("挑戦中", systemImage: "flag.fill")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.accent)
-                .padding(.horizontal, 13).padding(.vertical, 9)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(store.palette.accent)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 9)
                 .background(store.palette.accent.opacity(0.1), in: Capsule())
         }
-        .padding(18).background(store.palette.surface, in: RoundedRectangle(cornerRadius: 19))
+        .padding(18)
+        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 19))
     }
 
     private var missionCard: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text("MISSION").font(.caption.bold()).tracking(1.2).foregroundStyle(store.palette.accent)
-            Text("右側におもりを置いて、天秤を水平にしよう。").font(.headline).foregroundStyle(store.palette.primaryText)
-            Text("重さと支点からの距離を選んでください。").font(.subheadline).foregroundStyle(store.palette.secondaryText)
+            Text("MISSION")
+                .font(.caption.bold())
+                .tracking(1.2)
+                .foregroundStyle(store.palette.accent)
+            Text("動かせるおもりをスライドして、天秤を水平にしよう。")
+                .font(.headline)
+                .foregroundStyle(store.palette.primaryText)
+            Text("オレンジ色のおもりは固定。青色のおもりだけ動かせます。")
+                .font(.subheadline)
+                .foregroundStyle(store.palette.secondaryText)
         }
-        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 19))
     }
 
     private var balanceCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Text("BALANCE").font(.caption.bold()).tracking(1.2).foregroundStyle(store.palette.secondaryText)
+                Text("LIVE BALANCE")
+                    .font(.caption.bold())
+                    .tracking(1.2)
+                    .foregroundStyle(store.palette.secondaryText)
                 Spacer()
-                Text("左：固定 / 右：あなた").font(.caption).foregroundStyle(store.palette.secondaryText)
+                Text("指でおもりを移動")
+                    .font(.caption)
+                    .foregroundStyle(store.palette.secondaryText)
             }
+
             GeometryReader { geo in
                 let center = geo.size.width / 2
-                let unit = geo.size.width * 0.075
+                let unit = (geo.size.width - 56) / 8
+
                 ZStack {
-                    Path { p in p.move(to: CGPoint(x: 12,y:112)); p.addLine(to: CGPoint(x:geo.size.width-12,y:112)) }
-                        .stroke(store.palette.border, style: StrokeStyle(lineWidth: 2, dash: [5,4]))
-                    RoundedRectangle(cornerRadius: 5).fill(store.palette.accent)
-                        .frame(width: geo.size.width-30, height: 9).position(x:center,y:112)
-                    Path { p in
-                        p.move(to: CGPoint(x:center,y:119))
-                        p.addLine(to: CGPoint(x:center-25,y:165))
-                        p.addLine(to: CGPoint(x:center+25,y:165))
-                        p.closeSubpath()
-                    }.fill(store.palette.accent.opacity(0.85))
-                    weight(store.puzzle.fixedMass, color: .orange)
-                        .position(x:center-CGFloat(store.puzzle.fixedDistance)*unit,y:65)
-                    if let mass = store.selectedMass, let distance = store.selectedDistance {
-                        weight(mass, color: store.solved ? store.palette.accent : .blue)
-                            .position(x:center+CGFloat(distance)*unit,y:65)
-                    } else {
-                        Circle().stroke(store.palette.border, style: StrokeStyle(lineWidth:2,dash:[4,3]))
-                            .frame(width:38,height:38).position(x:center+unit*2,y:65)
+                    Path { path in
+                        path.move(to: CGPoint(x: 8, y: 132))
+                        path.addLine(to: CGPoint(x: geo.size.width - 8, y: 132))
                     }
-                    Text("支点").font(.caption2).foregroundStyle(store.palette.secondaryText).position(x:center,y:181)
-                    Text("距離 \(store.puzzle.fixedDistance)").font(.caption2).foregroundStyle(store.palette.secondaryText)
-                        .position(x:center-CGFloat(store.puzzle.fixedDistance)*unit,y:22)
-                    if let d = store.selectedDistance {
-                        Text("距離 \(d)").font(.caption2).foregroundStyle(store.palette.secondaryText)
-                            .position(x:center+CGFloat(d)*unit,y:22)
+                    .stroke(store.palette.border, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(
+                                LinearGradient(
+                                    colors: [store.palette.accent.opacity(0.72), store.palette.accent, store.palette.accent.opacity(0.72)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: geo.size.width - 34, height: 10)
+                            .position(x: center, y: 132)
+
+                        ForEach(store.weights) { weight in
+                            let x = center + CGFloat(weight.position) * unit
+                            Rectangle()
+                                .fill(weight.isMovable ? Color.blue.opacity(0.8) : Color.orange.opacity(0.85))
+                                .frame(width: 2.5, height: 25)
+                                .position(x: x, y: 113)
+
+                            if weight.isMovable {
+                                weightView(weight, movable: true)
+                                    .position(x: x, y: 78)
+                                    .gesture(
+                                        DragGesture(minimumDistance: 0)
+                                            .onChanged { value in
+                                                let origin = dragOrigins[weight.id] ?? {
+                                                    dragOrigins[weight.id] = weight.position
+                                                    return weight.position
+                                                }()
+                                                let steps = Int((value.translation.width / unit).rounded())
+                                                store.moveWeight(weight.id, to: origin + steps)
+                                            }
+                                            .onEnded { _ in
+                                                dragOrigins.removeValue(forKey: weight.id)
+                                            }
+                                    )
+                            } else {
+                                weightView(weight, movable: false)
+                                    .position(x: x, y: 78)
+                            }
+                        }
+
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(store.palette.accent)
+                            .frame(width: 58, height: 8)
+                            .position(x: center, y: 132)
                     }
+                    .rotationEffect(.radians(beamAngle), anchor: .center)
+
+                    Path { path in
+                        path.move(to: CGPoint(x: center, y: 139))
+                        path.addLine(to: CGPoint(x: center - 27, y: 190))
+                        path.addLine(to: CGPoint(x: center + 27, y: 190))
+                        path.closeSubpath()
+                    }
+                    .fill(store.palette.accent.opacity(0.88))
+
+                    Circle()
+                        .fill(store.palette.primaryText.opacity(0.12))
+                        .frame(width: 9, height: 9)
+                        .position(x: center, y: 132)
+
+                    Text("支点")
+                        .font(.caption2)
+                        .foregroundStyle(store.palette.secondaryText)
+                        .position(x: center, y: 202)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(height: 195)
-            HStack {
-                Label("\(store.puzzle.fixedMass) kg", systemImage:"scalemass").foregroundStyle(.orange)
-                Spacer()
-                Text("モーメント = 重さ × 距離").font(.caption).foregroundStyle(store.palette.secondaryText)
-            }.font(.subheadline.weight(.semibold))
+            .frame(height: 218)
+
+            HStack(spacing: 8) {
+                momentReadout(title: "LEFT", value: store.leftMoment, tint: .orange)
+                momentReadout(title: "RIGHT", value: store.rightMoment, tint: .blue)
+            }
+
+            Text(balanceStatus)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(store.solved ? store.palette.accent : store.palette.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 2)
         }
-        .padding(18).background(store.palette.surface, in: RoundedRectangle(cornerRadius:19))
+        .padding(16)
+        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 19))
     }
 
-    private func weight(_ mass: Int, color: Color) -> some View {
-        VStack(spacing:3) {
-            Image(systemName:"scalemass.fill").font(.system(size:24,weight:.semibold))
-            Text("\(mass)").font(.caption.bold())
+    private func weightView(_ weight: BalanceWeight, movable: Bool) -> some View {
+        let tint: Color = movable ? .blue : .orange
+        return VStack(spacing: 2) {
+            Image(systemName: movable ? "arrow.left.and.right.circle.fill" : "lock.fill")
+                .font(.system(size: 11, weight: .bold))
+            Text("\\(weight.mass) kg")
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
         }
-        .foregroundStyle(color).frame(width:44,height:48)
-        .background(color.opacity(0.12),in:RoundedRectangle(cornerRadius:11))
+        .foregroundStyle(tint)
+        .frame(width: 48, height: 42)
+        .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(tint.opacity(0.65), lineWidth: 1.2)
+        )
+        .shadow(color: .black.opacity(0.10), radius: 3, y: 2)
     }
 
-    private var choicesCard: some View {
-        VStack(alignment:.leading,spacing:13) {
-            Text("① おもりの重さを選ぶ").font(.subheadline.bold()).foregroundStyle(store.palette.primaryText)
-            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:4),spacing:8) {
-                ForEach(store.puzzle.choices,id:\.self) { value in
-                    choice("\(value) kg", selected:store.selectedMass == value) { store.chooseMass(value) }
-                }
-            }
-            Text("② 支点からの距離を選ぶ").font(.subheadline.bold()).foregroundStyle(store.palette.primaryText).padding(.top,3)
-            HStack(spacing:7) {
-                ForEach(1...5,id:\.self) { value in
-                    choice("\(value)",selected:store.selectedDistance == value) { store.chooseDistance(value) }
-                }
-            }
+    private func momentReadout(title: String, value: Int, tint: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(title)
+                .font(.caption2.bold())
+                .tracking(1)
+                .foregroundStyle(store.palette.secondaryText)
+            Text("\\(value)")
+                .font(.system(size: 22, weight: .bold, design: .rounded))
+                .foregroundStyle(tint)
+            Text("kg・目盛")
+                .font(.caption2)
+                .foregroundStyle(store.palette.secondaryText)
         }
-        .padding(18).background(store.palette.surface,in:RoundedRectangle(cornerRadius:19))
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 9)
+        .background(store.palette.canvas, in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private func choice(_ title:String, selected:Bool, action:@escaping()->Void) -> some View {
-        Button(action:action) {
-            Text(title).font(.subheadline.bold()).foregroundStyle(selected ? .white : store.palette.primaryText)
-                .frame(maxWidth:.infinity).frame(height:43)
-                .background(selected ? store.palette.accent : store.palette.canvas,in:RoundedRectangle(cornerRadius:11))
-                .overlay(RoundedRectangle(cornerRadius:11).stroke(selected ? store.palette.accent : store.palette.border,lineWidth:1))
-        }.buttonStyle(.plain).disabled(store.solved)
+    private var balanceStatus: String {
+        if store.solved { return "釣り合いました！左右のモーメントが同じです。" }
+        if store.momentDifference > 0 { return "右側の力が大きい！右側が下がっています。" }
+        if store.momentDifference < 0 { return "左側の力が大きい！左側が下がっています。" }
+        return "釣り合い中です。"
+    }
+
+    private func animateBeam(for difference: Int) {
+        // A positive torque difference means the right side descends.
+        let targetAngle = min(0.34, max(-0.34, Double(difference) * 0.045))
+        withAnimation(.interpolatingSpring(stiffness: 38, damping: 5.5, initialVelocity: 0.12)) {
+            beamAngle = targetAngle
+        }
     }
 
     private var actionArea: some View {
-        VStack(spacing:10) {
+        VStack(spacing: 10) {
             if store.solved {
-                Label("正解！天秤がつり合いました",systemImage:"checkmark.seal.fill")
-                    .font(.headline).foregroundStyle(store.palette.accent)
-                Button(action:store.nextPuzzle) {
-                    Label("次のステージへ",systemImage:"arrow.right").font(.headline)
-                        .frame(maxWidth:.infinity).frame(height:54).foregroundStyle(.white)
-                        .background(store.palette.accent,in:RoundedRectangle(cornerRadius:15))
-                }.buttonStyle(.plain)
-            } else {
-                Button(action:store.checkAnswer) {
-                    Text("答え合わせ").font(.headline).frame(maxWidth:.infinity).frame(height:54)
-                        .foregroundStyle(.white).background(store.palette.accent,in:RoundedRectangle(cornerRadius:15))
-                }.buttonStyle(.plain)
-                    .disabled(store.selectedMass == nil || store.selectedDistance == nil)
-                    .opacity(store.selectedMass == nil || store.selectedDistance == nil ? 0.45 : 1)
-                if store.attempts > 0 {
-                    Text("もう一度考えてみよう（\(store.attempts)回目）").font(.caption).foregroundStyle(store.palette.secondaryText)
+                Label("正解！天秤が物理的につり合いました", systemImage: "checkmark.seal.fill")
+                    .font(.headline)
+                    .foregroundStyle(store.palette.accent)
+                Button(action: store.nextPuzzle) {
+                    Label("次のステージへ", systemImage: "arrow.right")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 54)
+                        .foregroundStyle(.white)
+                        .background(store.palette.accent, in: RoundedRectangle(cornerRadius: 15))
                 }
+                .buttonStyle(.plain)
+            } else {
+                Label("青いおもりをドラッグして動かそう", systemImage: "hand.draw")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(store.palette.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
             }
-        }.padding(.bottom,8)
+        }
+        .padding(.bottom, 8)
     }
 }
