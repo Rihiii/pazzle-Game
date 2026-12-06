@@ -34,8 +34,10 @@ struct BalanceBoard: Identifiable {
     let parentID: UUID?
     /// The cord is attached to the parent beam at this signed position.
     let parentPosition: Int
-    /// The suspension point on this beam, measured from its center (-4...4).
+    /// The triangular fulcrum position on this beam (-4...4).
     let supportPosition: Int
+    /// Rope eyelet position, independent from the triangular fulcrum.
+    let suspensionPosition: Int
     var weights: [BalanceWeight]
     var leftMoment: Int = 0
     var rightMoment: Int = 0
@@ -66,7 +68,7 @@ struct BalancePuzzle: Identifiable {
             let id = UUID()
             let number = nextNumber
             nextNumber += 1
-            let childAttachPosition = supportPosition == 0 ? 3 : 2
+            let childAttachPosition = 4
             let childMass = depth > 1
                 ? addChain(parentID: id, parentPosition: childAttachPosition, supportPosition: -1, depth: depth - 1, nextNumber: &nextNumber).mass
                 : 0
@@ -79,7 +81,8 @@ struct BalancePuzzle: Identifiable {
                 BalanceWeight(mass: 1, position: 4, isMovable: true)
             ]
             let totalMass = fixedMass + 1 + childMass
-            boards.append(BalanceBoard(id: id, number: number, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, weights: weights, totalMass: totalMass))
+            let suspensionPosition = parentID == nil ? 0 : -parentPosition
+            boards.append(BalanceBoard(id: id, number: number, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, suspensionPosition: suspensionPosition, weights: weights, totalMass: totalMass))
             return (id, totalMass)
         }
 
@@ -95,7 +98,7 @@ struct BalancePuzzle: Identifiable {
                 number += 1
                 var childIDs: [UUID] = []
                 if depth > 1 {
-                    let childPositions = supportPosition == 0 ? [-3, 3] : [-3, 1]
+                    let childPositions = [-4, 4]
                     for position in childPositions {
                         childIDs.append(addBranch(parentID: id, parentPosition: position, supportPosition: -1, depth: depth - 1, number: &number))
                     }
@@ -107,7 +110,8 @@ struct BalancePuzzle: Identifiable {
                     BalanceWeight(mass: 1, position: fixedPosition, isMovable: false),
                     BalanceWeight(mass: 1, position: 4, isMovable: true)
                 ]
-                var board = BalanceBoard(id: id, number: currentNumber, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, weights: weights)
+                let suspensionPosition = parentID == nil ? 0 : -parentPosition
+                var board = BalanceBoard(id: id, number: currentNumber, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, suspensionPosition: suspensionPosition, weights: weights)
                 board.totalMass = weights.reduce(0) { $0 + $1.mass } + totalChildMass
                 boards.append(board)
                 return id
