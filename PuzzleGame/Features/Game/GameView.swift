@@ -162,7 +162,7 @@ struct GameView: View {
 }
 
 private struct BalanceBoardView: View {
-    @ObservedObject var store: GameStore
+    @EnvironmentObject private var store: GameStore
     let board: BalanceBoard
     @State private var beamAngle: Double = 0
     @State private var dragOrigins: [UUID: Int] = [:]
