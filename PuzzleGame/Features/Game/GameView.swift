@@ -142,9 +142,12 @@ private struct ConnectedBeamCanvas: View {
                     for node in nodes {
                         guard let parentID = node.board.parentID,
                               let parent = nodes.first(where: { $0.id == parentID }) else { continue }
-                        let parentAnchor = CGPoint(
-                            x: parent.center.x + CGFloat(node.board.parentPosition) * beamWidth / 8,
-                            y: parent.center.y + 13
+                        let parentAnchor = beamPoint(
+                            center: parent.center,
+                            supportPosition: parent.board.supportPosition,
+                            pointPosition: node.board.parentPosition,
+                            angle: parent.board.beamAngle,
+                            beamWidth: beamWidth
                         )
                         let childAnchor = CGPoint(
                             x: node.center.x + CGFloat(node.board.supportPosition) * beamWidth / 8,
@@ -163,10 +166,13 @@ private struct ConnectedBeamCanvas: View {
                             .fill(store.palette.surface)
                             .frame(width: 12, height: 12)
                             .overlay(Circle().stroke(store.palette.accent, lineWidth: 3))
-                            .position(
-                                x: parent.center.x + CGFloat(node.board.parentPosition) * beamWidth / 8,
-                                y: parent.center.y + 13
-                            )
+                            .position(beamPoint(
+                                center: parent.center,
+                                supportPosition: parent.board.supportPosition,
+                                pointPosition: node.board.parentPosition,
+                                angle: parent.board.beamAngle,
+                                beamWidth: beamWidth
+                            ))
                     }
                 }
 
@@ -211,6 +217,26 @@ private struct ConnectedBeamCanvas: View {
 
         place(root, preferredX: canvasWidth / 2)
         return result
+    }
+
+    private func beamPoint(
+        center: CGPoint,
+        supportPosition: Int,
+        pointPosition: Int,
+        angle: Double,
+        beamWidth: CGFloat
+    ) -> CGPoint {
+        let pivot = CGPoint(
+            x: center.x + CGFloat(supportPosition) * beamWidth / 8,
+            y: center.y + 13
+        )
+        let horizontalDistance = CGFloat(pointPosition - supportPosition) * beamWidth / 8
+        let cosine = CGFloat(cos(angle))
+        let sine = CGFloat(sin(angle))
+        return CGPoint(
+            x: pivot.x + horizontalDistance * cosine,
+            y: pivot.y + horizontalDistance * sine
+        )
     }
 
     private func beamNode(_ node: BeamNodeLayout, beamWidth: CGFloat) -> some View {
