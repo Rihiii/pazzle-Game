@@ -127,133 +127,89 @@ private struct ConnectedBeamCanvas: View {
     @EnvironmentObject private var store: GameStore
     @State private var dragOrigins: [UUID: Int] = [:]
 
-    private let rowSpacing: CGFloat = 166
+    private let rowSpacing: CGFloat = 142
     private let nodeHeight: CGFloat = 126
-
-    private var maxDepth: Int {
-        func depth(of board: BalanceBoard) -> Int {
-            guard let parentID = board.parentID,
-                  let parent = store.boards.first(where: { $0.id == parentID }) else { return 0 }
-            return depth(of: parent) + 1
-        }
-        return store.boards.map { depth(of: $0) }.max() ?? 0
-    }
-
-    private var leafCount: Int {
-        guard let root = store.rootBoards.first else { return 1 }
-        func countLeaves(_ board: BalanceBoard) -> Int {
-            let children = store.children(of: board)
-            return children.isEmpty ? 1 : children.reduce(0) { $0 + countLeaves($1) }
-        }
-        return countLeaves(root)
-    }
 
     var body: some View {
         GeometryReader { geometry in
             let viewportWidth = geometry.size.width
-            let beamWidth = min(viewportWidth * 0.62, 244)
-            // Give every terminal branch its own horizontal slot. The canvas scrolls
-            // instead of squeezing/clamping sibling beams toward one side.
-            let canvasWidth = max(
-                viewportWidth,
-                CGFloat(leafCount) * (beamWidth + 30) + 48
-            )
-            let canvasHeight = CGFloat(maxDepth + 1) * rowSpacing + 28
-            let nodes = makeLayouts(canvasWidth: canvasWidth, beamWidth: beamWidth)
+            let beamWidth = min(viewportWidth * 0.72, 244)
+            let canvasHeight = CGFloat(max(1, store.boards.count)) * rowSpacing + 34
+            let nodes = makeLayouts(canvasWidth: viewportWidth, beamWidth: beamWidth)
 
-            ScrollView(.horizontal, showsIndicators: true) {
-                ZStack(alignment: .topLeading) {
-                    // Every cord starts at a marked point on the parent beam and
-                    // ends at the suspension eye directly above the child fulcrum.
-                    Path { path in
-                        for node in nodes {
-                            guard let parentID = node.board.parentID,
-                                  let parent = nodes.first(where: { $0.id == parentID }) else { continue }
-                            let parentAnchor = CGPoint(
+            ZStack(alignment: .topLeading) {
+                Path { path in
+                    for node in nodes {
+                        guard let parentID = node.board.parentID,
+                              let parent = nodes.first(where: { $0.id == parentID }) else { continue }
+                        let parentAnchor = CGPoint(
+                            x: parent.center.x + CGFloat(node.board.parentPosition) * beamWidth / 8,
+                            y: parent.center.y + 13
+                        )
+                        let childAnchor = CGPoint(
+                            x: node.center.x + CGFloat(node.board.supportPosition) * beamWidth / 8,
+                            y: node.center.y + 13
+                        )
+                        path.move(to: parentAnchor)
+                        path.addLine(to: childAnchor)
+                    }
+                }
+                .stroke(store.palette.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+
+                ForEach(nodes) { node in
+                    if let parentID = node.board.parentID,
+                       let parent = nodes.first(where: { $0.id == parentID }) {
+                        Circle()
+                            .fill(store.palette.surface)
+                            .frame(width: 12, height: 12)
+                            .overlay(Circle().stroke(store.palette.accent, lineWidth: 3))
+                            .position(
                                 x: parent.center.x + CGFloat(node.board.parentPosition) * beamWidth / 8,
-                                y: parent.center.y + 10
+                                y: parent.center.y + 13
                             )
-                            let childEye = CGPoint(
-                                x: node.center.x,
-                                y: node.center.y - 2
-                            )
-                            path.move(to: parentAnchor)
-                            path.addLine(to: childEye)
-                        }
-                    }
-                    .stroke(store.palette.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-
-                    // Visible connection hardware: a ring at the parent's exact
-                    // attachment coordinate and an eye above the child's fulcrum.
-                    ForEach(nodes) { node in
-                        if let parentID = node.board.parentID,
-                           let parent = nodes.first(where: { $0.id == parentID }) {
-                            Circle()
-                                .fill(store.palette.surface)
-                                .frame(width: 12, height: 12)
-                                .overlay(Circle().stroke(store.palette.accent, lineWidth: 3))
-                                .position(
-                                    x: parent.center.x + CGFloat(node.board.parentPosition) * beamWidth / 8,
-                                    y: parent.center.y + 10
-                                )
-                            Circle()
-                                .fill(store.palette.surface)
-                                .frame(width: 13, height: 13)
-                                .overlay(Circle().stroke(store.palette.accent, lineWidth: 3))
-                                .position(x: node.center.x, y: node.center.y - 2)
-                        }
-                    }
-
-                    ForEach(nodes) { node in
-                        beamNode(node, beamWidth: beamWidth)
-                            .position(node.center)
                     }
                 }
-                .frame(width: canvasWidth, height: canvasHeight, alignment: .topLeading)
-                .background(store.palette.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
-                .overlay(alignment: .bottomLeading) {
-                    HStack(spacing: 12) {
-                        legend(color: .orange, text: "固定おもり")
-                        legend(color: .blue, text: "移動おもり")
-                        legend(color: store.palette.accent, text: "接続糸・金具")
-                    }
-                    .padding(12)
+
+                ForEach(nodes) { node in
+                    beamNode(node, beamWidth: beamWidth)
+                        .position(node.center)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 20))
             }
-            .frame(height: canvasHeight)
+            .frame(width: viewportWidth, height: canvasHeight, alignment: .topLeading)
+            .background(store.palette.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
+            .overlay(alignment: .bottomLeading) {
+                HStack(spacing: 12) {
+                    legend(color: .orange, text: "固定おもり")
+                    legend(color: .blue, text: "移動おもり")
+                    legend(color: store.palette.accent, text: "片側吊り点・接続糸")
+                }
+                .padding(12)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20))
         }
-        .frame(height: CGFloat(maxDepth + 1) * rowSpacing + 28)
+        .frame(height: CGFloat(max(1, store.boards.count)) * rowSpacing + 34)
     }
 
     private func makeLayouts(canvasWidth: CGFloat, beamWidth: CGFloat) -> [BeamNodeLayout] {
         guard let root = store.rootBoards.first else { return [] }
         var result: [BeamNodeLayout] = []
+        var row = 0
+        let halfNodeWidth = (beamWidth + 56) / 2
 
-        func countLeaves(_ board: BalanceBoard) -> Int {
-            let children = store.children(of: board)
-            return children.isEmpty ? 1 : children.reduce(0) { $0 + countLeaves($1) }
-        }
-
-        func place(_ board: BalanceBoard, left: CGFloat, right: CGFloat, depth: Int) {
-            let centerX = (left + right) / 2
-            let center = CGPoint(x: centerX, y: 78 + CGFloat(depth) * rowSpacing)
+        func place(_ board: BalanceBoard, preferredX: CGFloat) {
+            let centerX = min(canvasWidth - halfNodeWidth, max(halfNodeWidth, preferredX))
+            let center = CGPoint(x: centerX, y: 78 + CGFloat(row) * rowSpacing)
             result.append(BeamNodeLayout(board: board, center: center))
+            row += 1
 
-            let children = store.children(of: board)
-            guard !children.isEmpty else { return }
-
-            let totalLeaves = CGFloat(children.reduce(0) { $0 + countLeaves($1) })
-            let availableWidth = right - left
-            var cursor = left
-            for child in children {
-                let childWidth = availableWidth * CGFloat(countLeaves(child)) / totalLeaves
-                place(child, left: cursor, right: cursor + childWidth, depth: depth + 1)
-                cursor += childWidth
+            for child in store.children(of: board) {
+                // Siblings occupy separate rows; no horizontal scrolling is needed.
+                let horizontalShift = CGFloat(child.parentPosition) * beamWidth / 8 * 0.55
+                place(child, preferredX: centerX + horizontalShift)
             }
         }
 
-        place(root, left: 24, right: canvasWidth - 24, depth: 0)
+        place(root, preferredX: canvasWidth / 2)
         return result
     }
 
@@ -261,6 +217,7 @@ private struct ConnectedBeamCanvas: View {
         let board = node.board
         let parent = board.parentID.flatMap { parentID in store.boards.first(where: { $0.id == parentID }) }
         let connectionSide = board.parentPosition < 0 ? "左側" : "右側"
+        let supportSide = board.supportPosition < 0 ? "左側" : (board.supportPosition > 0 ? "右側" : "中央")
 
         return VStack(spacing: 4) {
             Text("天秤 \(board.number) ・ \(board.totalMass)kg")
@@ -271,14 +228,14 @@ private struct ConnectedBeamCanvas: View {
                 .background(store.palette.surface, in: Capsule())
 
             if let parent {
-                Text("天秤 \(parent.number) の \(connectionSide)接続点 → この天秤の中央支点")
+                Text("天秤 \(parent.number) の\(connectionSide)接続 → 自身の\(supportSide)吊り点")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(store.palette.accent)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                     .padding(.horizontal, 5)
             } else {
-                Text("最上部・固定支点")
+                Text("固定支点")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(store.palette.secondaryText)
             }
@@ -286,7 +243,6 @@ private struct ConnectedBeamCanvas: View {
             ZStack {
                 Capsule().fill(store.palette.accent).frame(width: beamWidth, height: 8)
 
-                // Mark the precise cord attachment position(s) on this beam.
                 ForEach(store.children(of: board)) { child in
                     Circle()
                         .fill(store.palette.surface)
@@ -295,62 +251,70 @@ private struct ConnectedBeamCanvas: View {
                         .offset(x: CGFloat(child.parentPosition) * beamWidth / 8)
                 }
 
-                // The incoming cord terminates at this beam's central suspension eye.
-                if board.parentID != nil {
-                    Circle()
-                        .fill(store.palette.surface)
-                        .frame(width: 11, height: 11)
-                        .overlay(Circle().stroke(store.palette.accent, lineWidth: 2))
-                        .offset(y: -12)
-                }
+                Circle()
+                    .fill(store.palette.surface)
+                    .frame(width: 13, height: 13)
+                    .overlay(Circle().stroke(store.palette.accent, lineWidth: 2.5))
+                    .offset(x: CGFloat(board.supportPosition) * beamWidth / 8)
 
                 ForEach(board.weights) { weight in
                     let xOffset = CGFloat(weight.position) * beamWidth / 8
                     VStack(spacing: 1) {
                         Image(systemName: weight.isMovable ? "arrow.left.and.right.circle.fill" : "lock.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                         Text("\(weight.mass)kg").font(.system(size: 10, weight: .heavy, design: .rounded))
                     }
                     .foregroundStyle(weight.isMovable ? Color.blue : Color.orange)
-                    .frame(width: 43, height: 34)
-                    .background((weight.isMovable ? Color.blue : Color.orange).opacity(0.13),
-                                in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8)
-                        .stroke((weight.isMovable ? Color.blue : Color.orange).opacity(0.55), lineWidth: 1))
+                    .frame(width: 48, height: 40)
+                    .background((weight.isMovable ? Color.blue : Color.orange).opacity(0.14),
+                                in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9)
+                        .stroke((weight.isMovable ? Color.blue : Color.orange).opacity(0.6), lineWidth: 1))
                     .offset(x: xOffset, y: -25)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 2)
-                        .onChanged { value in
-                            guard weight.isMovable, !store.solved else { return }
-                            let origin = dragOrigins[weight.id] ?? {
-                                dragOrigins[weight.id] = weight.position
-                                return weight.position
-                            }()
-                            let unit = beamWidth / 8
-                            let steps = Int((value.translation.width / unit).rounded())
-                            store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
-                        }
-                        .onEnded { _ in dragOrigins.removeValue(forKey: weight.id) })
+                    .highPriorityGesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard weight.isMovable, !store.solved else { return }
+                                let origin = dragOrigins[weight.id] ?? {
+                                    dragOrigins[weight.id] = weight.position
+                                    return weight.position
+                                }()
+                                let unit = beamWidth / 8
+                                let steps = Int((value.translation.width / unit).rounded())
+                                store.moveWeight(boardID: board.id, weightID: weight.id, to: origin + steps)
+                            }
+                            .onEnded { _ in dragOrigins.removeValue(forKey: weight.id) }
+                    )
+                    .accessibilityLabel("\(weight.mass)キログラムのおもり")
+                    .accessibilityHint(weight.isMovable ? "左右にドラッグして位置を変更" : "固定されています")
                 }
 
-                Circle().fill(store.palette.accent).frame(width: 12, height: 12)
                 Image(systemName: "triangle.fill")
                     .font(.system(size: 18))
                     .foregroundStyle(store.palette.accent.opacity(0.72))
-                    .offset(y: 16)
+                    .offset(x: CGFloat(board.supportPosition) * beamWidth / 8, y: 16)
             }
-            .frame(height: 50)
+            .frame(width: beamWidth + 48, height: 50)
+            .rotationEffect(
+                .radians(board.beamAngle),
+                anchor: UnitPoint(
+                    x: 0.5 + CGFloat(board.supportPosition) * beamWidth / 8 / (beamWidth + 48),
+                    y: 0.5
+                )
+            )
+            .animation(.spring(response: 0.42, dampingFraction: 0.72), value: board.momentDifference)
 
             HStack(spacing: 12) {
                 Text("左 \(board.leftMoment)")
                 Text("右 \(board.rightMoment)")
-                Text(board.isBalanced ? "均衡" : "調整中")
+                Text(board.isBalanced ? "均衡" : "傾きあり")
                     .foregroundStyle(board.isBalanced ? store.palette.accent : store.palette.secondaryText)
             }
             .font(.system(size: 10, weight: .semibold, design: .rounded))
             .foregroundStyle(store.palette.secondaryText)
         }
-        .frame(width: beamWidth + 12, height: nodeHeight)
+        .frame(width: beamWidth + 56, height: nodeHeight)
     }
 
     private func legend(color: Color, text: String) -> some View {
