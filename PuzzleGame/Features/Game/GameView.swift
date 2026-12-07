@@ -111,6 +111,11 @@ struct GameView: View {
                 .frame(maxHeight: .infinity)
                 .padding(.horizontal, 12)
 
+            WeightTrayView()
+                .environmentObject(store)
+                .frame(height: 76)
+                .padding(.horizontal, 14)
+
             VStack(spacing: 10) {
                 if store.solved {
                     Label("連結システム全体がつり合いました", systemImage: "checkmark.seal.fill")
@@ -130,7 +135,7 @@ struct GameView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
-                    Label("青いおもりを左右にドラッグ", systemImage: "hand.draw")
+                    Label("下のおもりを天秤へドラッグ", systemImage: "hand.draw")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(store.palette.secondaryText)
                         .frame(maxWidth: .infinity)
@@ -166,6 +171,57 @@ struct GameView: View {
         .padding(.horizontal, 20)
         .padding(.top, 10)
         .padding(.bottom, 12)
+    }
+}
+
+private struct WeightTrayView: View {
+    @EnvironmentObject private var store: GameStore
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("WEIGHT TRAY")
+                    .font(.system(size: 9, weight: .black, design: .rounded))
+                    .tracking(1)
+                    .foregroundStyle(store.palette.accent)
+                Text("使うおもり")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(store.palette.secondaryText)
+            }
+            .frame(width: 68, alignment: .leading)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 9) {
+                    ForEach(Array(store.availableWeights.enumerated()), id: \.offset) { _, mass in
+                        VStack(spacing: 2) {
+                            Image(systemName: "scalemass.fill")
+                                .font(.system(size: 15, weight: .bold))
+                            Text("\(mass) kg")
+                                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: 54, height: 54)
+                        .background(
+                            LinearGradient(
+                                colors: [Color(red: 0.20, green: 0.62, blue: 0.98), Color(red: 0.08, green: 0.34, blue: 0.78)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            in: RoundedRectangle(cornerRadius: 13)
+                        )
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.55), lineWidth: 1))
+                        .shadow(color: .black.opacity(0.16), radius: 4, y: 2)
+                        .draggable(String(mass))
+                        .accessibilityLabel("\(mass)キログラムのおもり。天秤にドラッグ")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
+        .background(store.palette.surface.opacity(0.94), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(store.palette.border, lineWidth: 1))
     }
 }
 
@@ -493,6 +549,14 @@ private struct ConnectedBeamCanvas: View {
                 }
             }
             .frame(width: beamWidth + 28, height: 64)
+            .dropDestination(for: String.self) { items, location in
+                guard let rawMass = items.first, let mass = Int(rawMass) else { return false }
+                let unit = beamWidth / 8
+                let rawPosition = (location.x - (beamWidth + 28) / 2) / unit
+                let position = min(3, max(-3, Int(rawPosition.rounded())))
+                store.placeWeight(boardID: board.id, mass: mass, at: position)
+                return true
+            }
             // Rotate around the beam's rope connection; there is no triangular fulcrum.
             .rotationEffect(
                 .radians(board.beamAngle),
