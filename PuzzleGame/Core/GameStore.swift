@@ -247,7 +247,7 @@ final class GameStore: ObservableObject {
 
     private static func makeWeightTray(boardCount: Int) -> [Int] {
         let count = max(12, boardCount * 3)
-        return (0..<count).map { [1, 2, 3, 4][$0 % 4] }
+        return (0..<count).map { [1, 2, 3, 4, 5, 6][$0 % 6] }
     }
 
     func placeWeight(boardID: UUID, mass: Int, at proposedPosition: Int) {
