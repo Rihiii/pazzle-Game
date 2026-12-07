@@ -230,6 +230,7 @@ private struct DraggableWeightMarker: View {
 private struct ConnectedBeamCanvas: View {
     @EnvironmentObject private var store: GameStore
     @State private var zoomScale: CGFloat = 1
+    @State private var ropeMotionStart = Date.timeIntervalSinceReferenceDate
     private let beamWidth: CGFloat = 236
     private let rowSpacing: CGFloat = 194
 
@@ -243,8 +244,17 @@ private struct ConnectedBeamCanvas: View {
                 ScrollView([.horizontal, .vertical], showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
                         apparatusBackdrop(size: CGSize(width: layout.width, height: layout.height))
-                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
-                            connectionRopes(layout.nodes, time: timeline.date.timeIntervalSinceReferenceDate)
+                        TimelineView(
+                            .animation(
+                                minimumInterval: 1.0 / 30.0,
+                                paused: Date.timeIntervalSinceReferenceDate - ropeMotionStart > 3.5
+                            )
+                        ) { timeline in
+                            connectionRopes(
+                                layout.nodes,
+                                time: timeline.date.timeIntervalSinceReferenceDate,
+                                motionStart: ropeMotionStart
+                            )
                         }
                         ForEach(layout.nodes) { node in
                             beamNode(node).position(node.center)
@@ -285,6 +295,10 @@ private struct ConnectedBeamCanvas: View {
                 .padding(.horizontal, 4)
             }
         }
+        .onChange(of: store.boards.map(\\.momentDifference)) { _, _ in
+            // A new drag impulse restarts the rope's damped oscillation.
+            ropeMotionStart = Date.timeIntervalSinceReferenceDate
+        }
     }
 
     private func apparatusBackdrop(size: CGSize) -> some View {
@@ -306,7 +320,7 @@ private struct ConnectedBeamCanvas: View {
         }
     }
 
-    private func connectionRopes(_ nodes: [BeamNodeLayout], time: TimeInterval) -> some View {
+    private func connectionRopes(_ nodes: [BeamNodeLayout], time: TimeInterval, motionStart: TimeInterval) -> some View {
         Canvas { context, _ in
             // The uppermost balance hangs from a ceiling rail at its own
             // off-centre eyelet. This is not the triangular fulcrum.
@@ -356,15 +370,21 @@ private struct ConnectedBeamCanvas: View {
                     pointPosition: node.board.suspensionPosition,
                     angle: node.board.beamAngle
                 )
+                let elapsed = max(0, time - motionStart)
+                let damping = exp(-elapsed * 1.65)
                 let motionAmplitude = min(
                     2.8,
                     abs(parent.board.beamAngle - node.board.beamAngle) * 7.0
                         + abs(node.board.beamAngle) * 4.0
                 )
-                let oscillation = sin(time * 2.1 + Double(node.board.number) * 0.73)
+                let oscillation = sin(elapsed * 5.2 + Double(node.board.number) * 0.73)
                     * motionAmplitude
+                    * damping
                     * exp(-Double(node.depth) * 0.18)
-                let sag = CGFloat(3.5 + oscillation * 0.45)
+                // Higher tension keeps the cord straighter; a lightly loaded
+                // cord shows a little more natural catenary sag.
+                let tensionSag = max(1.5, 6.0 - node.board.transmittedTension * 0.8)
+                let sag = CGFloat(tensionSag + oscillation * 0.45)
                 let control = CGPoint(
                     x: (start.x + end.x) / 2 + CGFloat(oscillation) * 1.1,
                     y: (start.y + end.y) / 2 + sag
