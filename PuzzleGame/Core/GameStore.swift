@@ -66,7 +66,7 @@ struct BalancePuzzle: Identifiable {
 
     static func make(level: Int) -> BalancePuzzle {
         let safeLevel = max(1, level)
-        let topology: BalanceTopology = .branching
+        let topology: BalanceTopology = .chain
         var boards: [BalanceBoard] = []
 
         func addChain(parentID: UUID?, parentPosition: Int, supportPosition: Int, depth: Int, nextNumber: inout Int) -> (id: UUID, mass: Int) {
@@ -107,7 +107,9 @@ struct BalancePuzzle: Identifiable {
                 number += 1
                 var childIDs: [UUID] = []
                 if depth > 1 {
-                    let childPositions = [-4, 4]
+                    // One outgoing rope per beam: no left/right branching that
+                    // creates overlapping suspended balances.
+                    let childPositions = [-4]
                     for position in childPositions {
                         childIDs.append(addBranch(parentID: id, parentPosition: position, supportPosition: -1, depth: depth - 1, number: &number))
                     }
