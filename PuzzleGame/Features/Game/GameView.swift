@@ -5,115 +5,167 @@ struct GameView: View {
     @State private var hasStarted = false
 
     var body: some View {
-        ScreenContainer(
-            title: hasStarted ? "LEVEL \(store.level)" : "Physics Puzzle",
-            subtitle: hasStarted ? "ひとつの画面で、つながった天秤全体を操作" : "つり合いの法則を見つけよう"
-        ) {
-            if hasStarted {
-                VStack(alignment: .leading, spacing: 14) {
-                    levelCard
-                    missionCard
-                    ConnectedBeamCanvas()
-                        .environmentObject(store)
-                    actionArea
+        GeometryReader { proxy in
+            ZStack {
+                LinearGradient(
+                    colors: [store.palette.canvas, store.palette.canvas.opacity(0.92), store.palette.surface.opacity(0.7)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+
+                if hasStarted {
+                    playScreen(size: proxy.size)
+                } else {
+                    startScreen
                 }
-            } else {
-                startScreen
             }
         }
+        .background(store.palette.canvas.ignoresSafeArea())
     }
 
     private var startScreen: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: "point.3.connected.trianglepath.dotted")
-                    .font(.system(size: 42, weight: .medium))
-                    .foregroundStyle(store.palette.accent)
-                Text("次の挑戦を始めよう")
-                    .font(.title2.bold())
+        VStack(spacing: 0) {
+            header(title: "PHYSICS PUZZLE", subtitle: "力のつながりを、見抜こう")
+            Spacer(minLength: 24)
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Image(systemName: "scale.3d")
+                        .font(.system(size: 26, weight: .medium))
+                        .foregroundStyle(store.palette.accent)
+                    Spacer()
+                    Text("STAGE \(String(format: "%02d", store.level))")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .tracking(1.5)
+                        .foregroundStyle(store.palette.accent)
+                }
+                Text("ひとつの装置を、\nひとつの空間で。")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundStyle(store.palette.primaryText)
-                Text("すべての天秤がひとつの大きな装置として糸でつながっています。青いおもりを動かすと、糸を通じてほかの天秤にも荷重が伝わります。")
-                    .font(.subheadline)
-                    .foregroundStyle(store.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
+                Text("天秤は糸でつながり、力を伝え合います。青いおもりを動かして、連結した装置全体をつり合わせましょう。")
+                    .font(.system(size: 15))
+                    .lineSpacing(5)
+                    .foregroundStyle(store.palette.secondaryText)
+                HStack(spacing: 8) {
+                    Label(store.puzzle.topology.title, systemImage: "point.3.connected.trianglepath.dotted")
+                    Text("・")
+                    Text("天秤 \(store.boards.count)台")
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(store.palette.accent)
             }
-            .padding(20)
+            .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 22))
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("CURRENT LEVEL").font(.caption.bold()).tracking(1.4).foregroundStyle(store.palette.secondaryText)
-                Text("LEVEL \(store.level)").font(.system(size: 38, weight: .bold, design: .rounded)).foregroundStyle(store.palette.primaryText)
-                Label("\(store.puzzle.topology.title) ・ 天秤 \(store.boards.count)台", systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.accent)
-                Text(store.puzzle.topology.description)
-                    .font(.subheadline).foregroundStyle(store.palette.secondaryText)
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 22))
-
-            Button { hasStarted = true } label: {
-                HStack(spacing: 10) {
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28))
+            .overlay(RoundedRectangle(cornerRadius: 28).stroke(store.palette.border.opacity(0.8), lineWidth: 1))
+            .padding(.horizontal, 22)
+            Spacer(minLength: 24)
+            Button { withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) { hasStarted = true } } label: {
+                HStack {
                     Text("ゲームをスタートする")
+                    Spacer()
                     Image(systemName: "arrow.right")
                 }
-                .font(.headline).frame(maxWidth: .infinity).frame(height: 58)
+                .font(.system(size: 16, weight: .bold))
                 .foregroundStyle(.white)
-                .background(store.palette.accent, in: RoundedRectangle(cornerRadius: 16))
+                .padding(.horizontal, 22)
+                .frame(height: 60)
+                .background(LinearGradient(colors: [store.palette.accent, store.palette.accent.opacity(0.78)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 19))
+                .shadow(color: store.palette.accent.opacity(0.24), radius: 14, y: 7)
             }
             .buttonStyle(.plain)
+            .padding(.horizontal, 22)
+            .padding(.bottom, 24)
         }
     }
 
-    private var levelCard: some View {
-        HStack {
+    private func playScreen(size: CGSize) -> some View {
+        VStack(spacing: 0) {
+            header(title: "STAGE \(String(format: "%02d", store.level))", subtitle: "連結された天秤を、ひとつの装置として操作")
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("BALANCE THE SYSTEM")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .tracking(1.6)
+                        .foregroundStyle(store.palette.accent)
+                    Text("装置全体をつり合わせよう")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(store.palette.primaryText)
+                }
+                Spacer()
+                HStack(spacing: 5) {
+                    Circle().fill(store.isBalanced ? Color.green : Color.orange).frame(width: 7, height: 7)
+                    Text(store.isBalanced ? "BALANCED" : "IN MOTION")
+                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .tracking(0.7)
+                        .foregroundStyle(store.palette.secondaryText)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
+
+            ConnectedBeamCanvas()
+                .environmentObject(store)
+                .frame(maxHeight: .infinity)
+                .padding(.horizontal, 12)
+
+            VStack(spacing: 10) {
+                if store.solved {
+                    Label("連結システム全体がつり合いました", systemImage: "checkmark.seal.fill")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(store.palette.accent)
+                    Button(action: store.nextPuzzle) {
+                        HStack {
+                            Text("次のステージへ")
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                        }
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 20)
+                        .frame(height: 52)
+                        .background(store.palette.accent, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Label("青いおもりを左右にドラッグ", systemImage: "hand.draw")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(store.palette.secondaryText)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(store.palette.surface.opacity(0.8), in: Capsule())
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private func header(title: String, subtitle: String) -> some View {
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("CURRENT LEVEL").font(.caption.bold()).tracking(1.3).foregroundStyle(store.palette.secondaryText)
-                Text(String(format: "%02d", store.level)).font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(store.palette.primaryText)
+                Text(title)
+                    .font(.system(size: 23, weight: .black, design: .rounded))
+                    .tracking(0.5)
+                    .foregroundStyle(store.palette.primaryText)
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(store.palette.secondaryText)
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                Label(store.puzzle.topology.title, systemImage: "point.3.connected.trianglepath.dotted")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.accent)
-                Text("接続された天秤：\(store.boards.count)台")
-                    .font(.caption).foregroundStyle(store.palette.secondaryText)
-            }
+            Image(systemName: "scope")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(store.palette.accent)
+                .frame(width: 42, height: 42)
+                .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(store.palette.border, lineWidth: 1))
         }
-        .padding(16)
-        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 18))
-    }
-
-    private var missionCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("MISSION").font(.caption.bold()).tracking(1.2).foregroundStyle(store.palette.accent)
-            Text("この装置全体をつり合わせよう").font(.headline).foregroundStyle(store.palette.primaryText)
-            Text("天秤を別々のカードには分けず、糸・梁・おもりをひとつのフィールドにまとめています。青いおもりをドラッグしてください。")
-                .font(.subheadline).foregroundStyle(store.palette.secondaryText)
-        }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .background(store.palette.surface, in: RoundedRectangle(cornerRadius: 18))
-    }
-
-    private var actionArea: some View {
-        VStack(spacing: 10) {
-            if store.solved {
-                Label("連結システム全体がつり合いました！", systemImage: "checkmark.seal.fill")
-                    .font(.headline).foregroundStyle(store.palette.accent)
-                Button(action: store.nextPuzzle) {
-                    Label("次のステージへ", systemImage: "arrow.right")
-                        .font(.headline).frame(maxWidth: .infinity).frame(height: 54)
-                        .foregroundStyle(.white)
-                        .background(store.palette.accent, in: RoundedRectangle(cornerRadius: 15))
-                }
-                .buttonStyle(.plain)
-            } else {
-                Label("青いおもりをドラッグして調整しよう", systemImage: "hand.draw")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(store.palette.secondaryText)
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-            }
-        }
-        .padding(.bottom, 8)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
     }
 }
 
@@ -129,30 +181,34 @@ private struct DraggableWeightMarker: View {
     let beamWidth: CGFloat
     let isEnabled: Bool
     let onDrop: (Int) -> Void
-
     @GestureState private var dragTranslation: CGFloat = 0
     private var unitWidth: CGFloat { beamWidth / 8 }
 
     var body: some View {
         let movable = weight.isMovable
-        VStack(spacing: 2) {
-            Image(systemName: movable ? "arrow.left.and.right.circle.fill" : "lock.fill")
-                .font(.system(size: 13, weight: .bold))
+        VStack(spacing: 3) {
+            Image(systemName: movable ? "arrow.left.and.right" : "lock.fill")
+                .font(.system(size: 11, weight: .black))
             Text("\(weight.mass)kg")
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .font(.system(size: 12, weight: .heavy, design: .rounded))
         }
-        .foregroundStyle(movable ? Color.blue : Color.orange)
-        .frame(width: 60, height: 50)
-        .background((movable ? Color.blue : Color.orange).opacity(0.16),
-                    in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10)
-            .stroke((movable ? Color.blue : Color.orange).opacity(0.72), lineWidth: 1.4))
-        // Enlarge only the invisible touch area; keep the visible weight compact.
-        .padding(7)
+        .foregroundStyle(.white)
+        .frame(width: 54, height: 45)
+        .background(
+            LinearGradient(
+                colors: movable
+                    ? [Color(red: 0.20, green: 0.62, blue: 0.98), Color(red: 0.08, green: 0.34, blue: 0.78)]
+                    : [Color(red: 0.98, green: 0.66, blue: 0.22), Color(red: 0.72, green: 0.34, blue: 0.08)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 11)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(.white.opacity(0.55), lineWidth: 1))
+        .shadow(color: .black.opacity(0.22), radius: 5, y: 3)
+        .padding(8)
         .contentShape(Rectangle())
-        // Keep the model position fixed until release so the hit target cannot run away
-        // from the finger while the drag is in progress.
-        .offset(x: CGFloat(weight.position) * unitWidth + dragTranslation, y: -25)
+        .offset(x: CGFloat(weight.position) * unitWidth + dragTranslation, y: -26)
         .highPriorityGesture(
             DragGesture(minimumDistance: 3)
                 .updating($dragTranslation) { value, state, _ in
@@ -161,306 +217,242 @@ private struct DraggableWeightMarker: View {
                 }
                 .onEnded { value in
                     guard movable && isEnabled else { return }
-                    // Slightly forgiving snap threshold: a deliberate short drag can
-                    // move one notch without requiring an exact half-beam-width swipe.
-                    let rawSteps = value.translation.width / unitWidth
-                    let snappedSteps = rawSteps >= 0
-                        ? floor(rawSteps + 0.35)
-                        : ceil(rawSteps - 0.35)
-                    onDrop(weight.position + Int(snappedSteps))
+                    let steps = value.translation.width / unitWidth
+                    let snapped = steps >= 0 ? floor(steps + 0.35) : ceil(steps - 0.35)
+                    onDrop(weight.position + Int(snapped))
                 }
         )
         .zIndex(movable ? 20 : 0)
         .accessibilityLabel("\(weight.mass)キログラムのおもり")
-        .accessibilityHint(movable ? "左右にドラッグして位置を変更" : "固定されています")
     }
 }
 
 private struct ConnectedBeamCanvas: View {
     @EnvironmentObject private var store: GameStore
-    @State private var zoomScale: CGFloat = 1.0
-    private let beamWidth: CGFloat = 220
-    private let nodeHeight: CGFloat = 126
-    private let rowSpacing: CGFloat = 190
+    @State private var zoomScale: CGFloat = 1
+    private let beamWidth: CGFloat = 236
+    private let rowSpacing: CGFloat = 194
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader { geo in
             let layout = makeLayouts()
             let scaledWidth = layout.width * zoomScale
             let scaledHeight = layout.height * zoomScale
 
-            VStack(spacing: 9) {
-                ScrollView([.horizontal, .vertical]) {
+            VStack(spacing: 8) {
+                ScrollView([.horizontal, .vertical], showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
-                        Path { path in
-                            // Ceiling rail: the top-level beam is suspended by a cord,
-                            // never balanced on a triangular floor stand.
-                            if let root = layout.nodes.first(where: { $0.depth == 0 }) {
-                                let anchor = beamPoint(
-                                    center: root.center,
-                                    supportPosition: root.board.supportPosition,
-                                    pointPosition: root.board.suspensionPosition,
-                                    angle: root.board.beamAngle
-                                )
-                                path.move(to: CGPoint(x: anchor.x - 76, y: 24))
-                                path.addLine(to: CGPoint(x: anchor.x + 76, y: 24))
-                                path.move(to: CGPoint(x: anchor.x, y: 24))
-                                path.addLine(to: anchor)
-                            }
-
-                            // Every child beam hangs from a cord tied directly to
-                            // a point on its parent beam.
-                            for node in layout.nodes {
-                                guard let parentID = node.board.parentID,
-                                      let parent = layout.nodes.first(where: { $0.id == parentID }) else { continue }
-                                let parentAnchor = beamPoint(
-                                    center: parent.center,
-                                    supportPosition: parent.board.supportPosition,
-                                    pointPosition: node.board.parentPosition,
-                                    angle: parent.board.beamAngle
-                                )
-                                let childAnchor = beamPoint(
-                                    center: node.center,
-                                    supportPosition: node.board.supportPosition,
-                                    pointPosition: node.board.suspensionPosition,
-                                    angle: node.board.beamAngle
-                                )
-                                path.move(to: parentAnchor)
-                                path.addLine(to: childAnchor)
-                            }
-                        }
-                        .stroke(store.palette.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-
+                        apparatusBackdrop(size: CGSize(width: layout.width, height: layout.height))
+                        connectionRopes(layout.nodes)
                         ForEach(layout.nodes) { node in
-                            if let parentID = node.board.parentID,
-                               let parent = layout.nodes.first(where: { $0.id == parentID }) {
-                                Circle()
-                                    .fill(store.palette.surface)
-                                    .frame(width: 12, height: 12)
-                                    .overlay(Circle().stroke(store.palette.accent, lineWidth: 3))
-                                    .position(beamPoint(
-                                        center: parent.center,
-                                        supportPosition: parent.board.supportPosition,
-                                        pointPosition: node.board.parentPosition,
-                                        angle: parent.board.beamAngle
-                                    ))
-                            }
-                        }
-
-                        ForEach(layout.nodes) { node in
-                            beamNode(node)
-                                .position(node.center)
+                            beamNode(node).position(node.center)
                         }
                     }
                     .frame(width: layout.width, height: layout.height, alignment: .topLeading)
                     .scaleEffect(zoomScale, anchor: .topLeading)
                     .frame(width: scaledWidth, height: scaledHeight, alignment: .topLeading)
-                    .background(store.palette.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
                 }
-                .frame(height: min(410, max(280, geometry.size.height - 72)))
-                .background(store.palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(store.palette.secondaryText.opacity(0.18), lineWidth: 1))
+                .frame(height: max(250, geo.size.height - 74))
+                .background(
+                    LinearGradient(
+                        colors: [store.palette.surface.opacity(0.96), store.palette.canvas.opacity(0.92)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    in: RoundedRectangle(cornerRadius: 24)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 24).stroke(store.palette.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: 24))
 
                 HStack(spacing: 12) {
-                    Button {
-                        zoomScale = max(0.55, zoomScale - 0.1)
-                    } label: {
-                        Image(systemName: "minus.magnifyingglass")
-                            .font(.system(size: 17, weight: .semibold))
-                            .frame(width: 38, height: 34)
+                    Label("固定", systemImage: "lock.fill").foregroundStyle(.orange)
+                    Label("ドラッグ", systemImage: "arrow.left.and.right").foregroundStyle(.blue)
+                    Spacer(minLength: 4)
+                    Button { zoomScale = max(0.6, zoomScale - 0.1) } label: {
+                        Image(systemName: "minus.magnifyingglass").frame(width: 32, height: 30)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(zoomScale <= 0.55)
-
-                    Slider(value: $zoomScale, in: 0.55...1.5, step: 0.05)
-                        .tint(store.palette.accent)
-                        .accessibilityLabel("天秤フィールドのズーム")
-
-                    Button {
-                        zoomScale = min(1.5, zoomScale + 0.1)
-                    } label: {
-                        Image(systemName: "plus.magnifyingglass")
-                            .font(.system(size: 17, weight: .semibold))
-                            .frame(width: 38, height: 34)
+                    Button { zoomScale = min(1.5, zoomScale + 0.1) } label: {
+                        Image(systemName: "plus.magnifyingglass").frame(width: 32, height: 30)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(zoomScale >= 1.5)
-
-                    Button("リセット") {
-                        zoomScale = 1.0
-                    }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.plain)
+                    Button("戻す") { zoomScale = 1 }
+                        .font(.system(size: 11, weight: .bold))
                 }
-                .foregroundStyle(store.palette.primaryText)
-                .padding(.horizontal, 8)
-
-                HStack(spacing: 12) {
-                    legend(color: .orange, text: "固定おもり")
-                    legend(color: .blue, text: "移動おもり")
-                    legend(color: store.palette.accent, text: "吊り糸・天井")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(store.palette.secondaryText)
+                .buttonStyle(.plain)
+                .padding(.horizontal, 4)
             }
         }
-        .frame(height: 486)
+    }
+
+    private func apparatusBackdrop(size: CGSize) -> some View {
+        Canvas { context, canvasSize in
+            var grid = Path()
+            stride(from: 0.0, through: canvasSize.width, by: 28).forEach { x in
+                grid.move(to: CGPoint(x: x, y: 0))
+                grid.addLine(to: CGPoint(x: x, y: canvasSize.height))
+            }
+            stride(from: 0.0, through: canvasSize.height, by: 28).forEach { y in
+                grid.move(to: CGPoint(x: 0, y: y))
+                grid.addLine(to: CGPoint(x: canvasSize.width, y: y))
+            }
+            context.stroke(grid, with: .color(store.palette.secondaryText.opacity(0.075)), lineWidth: 0.6)
+        }
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [store.palette.accent.opacity(0.09), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 100)
+        }
+    }
+
+    private func connectionRopes(_ nodes: [BeamNodeLayout]) -> some View {
+        Canvas { context, _ in
+            if let root = nodes.first(where: { $0.board.parentID == nil }) {
+                let anchor = beamPoint(center: root.center, supportPosition: root.board.supportPosition, pointPosition: root.board.suspensionPosition, angle: root.board.beamAngle)
+                var ceiling = Path()
+                ceiling.move(to: CGPoint(x: anchor.x - 88, y: 22))
+                ceiling.addLine(to: CGPoint(x: anchor.x + 88, y: 22))
+                context.stroke(ceiling, with: .color(store.palette.secondaryText.opacity(0.55)), style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                var hanger = Path()
+                hanger.move(to: CGPoint(x: anchor.x, y: 22))
+                hanger.addLine(to: anchor)
+                context.stroke(hanger, with: .color(.gray), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+            for node in nodes {
+                guard let parentID = node.board.parentID,
+                      let parent = nodes.first(where: { $0.id == parentID }) else { continue }
+                let start = beamPoint(center: parent.center, supportPosition: parent.board.supportPosition, pointPosition: node.board.parentPosition, angle: parent.board.beamAngle)
+                let end = beamPoint(center: node.center, supportPosition: node.board.supportPosition, pointPosition: node.board.suspensionPosition, angle: node.board.beamAngle)
+                var rope = Path()
+                rope.move(to: start)
+                rope.addLine(to: end)
+                context.stroke(rope, with: .color(Color(red: 0.48, green: 0.43, blue: 0.34)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                var highlight = Path()
+                highlight.move(to: CGPoint(x: start.x - 0.8, y: start.y))
+                highlight.addLine(to: CGPoint(x: end.x - 0.8, y: end.y))
+                context.stroke(highlight, with: .color(.white.opacity(0.55)), lineWidth: 0.8)
+            }
+        }
     }
 
     private func makeLayouts() -> (nodes: [BeamNodeLayout], width: CGFloat, height: CGFloat) {
-        guard let root = store.rootBoards.first else {
-            return ([], 360, 300)
-        }
-
+        guard let root = store.rootBoards.first else { return ([], 360, 300) }
         var result: [BeamNodeLayout] = []
-        var leafIndex = 0
-        var minimumX: CGFloat = 0
-        var maximumX: CGFloat = 0
+        var minX: CGFloat = 0
+        var maxX: CGFloat = 0
+        var maxDepth = 0
 
-        // Each child is positioned so its suspension eyelet is directly below
-        // the exact point where its cord leaves the parent beam. This keeps
-        // every cord vertical while branch points naturally spread sideways.
-        func place(_ board: BalanceBoard, depth: Int, centerX: CGFloat) -> CGFloat {
-            let children = store.children(of: board)
-            let y: CGFloat
-
-            if children.isEmpty {
-                y = 112 + CGFloat(leafIndex) * rowSpacing
-                leafIndex += 1
-            } else {
-                let childYs = children.map { child in
-                    let childX = centerX
-                        + CGFloat(child.parentPosition - child.supportPosition) * beamWidth / 8
-                    return place(child, depth: depth + 1, centerX: childX)
-                }
-                y = childYs.reduce(0, +) / CGFloat(childYs.count)
+        func place(_ board: BalanceBoard, depth: Int, centerX: CGFloat) {
+            maxDepth = max(maxDepth, depth)
+            minX = min(minX, centerX)
+            maxX = max(maxX, centerX)
+            result.append(BeamNodeLayout(board: board, center: CGPoint(x: centerX, y: 112 + CGFloat(depth) * rowSpacing), depth: depth))
+            for child in store.children(of: board) {
+                // The child's own rope eyelet is aligned directly beneath the
+                // exact attachment point on the parent beam: no diagonal shortcut.
+                let childX = centerX + CGFloat(child.parentPosition - child.suspensionPosition) * beamWidth / 8
+                place(child, depth: depth + 1, centerX: childX)
             }
-
-            minimumX = min(minimumX, centerX)
-            maximumX = max(maximumX, centerX)
-            result.append(BeamNodeLayout(
-                board: board,
-                center: CGPoint(x: centerX, y: y),
-                depth: depth
-            ))
-            return y
         }
-
-        _ = place(root, depth: 0, centerX: 0)
-        let horizontalOffset = 150 - minimumX
-        result = result.map { node in
-            BeamNodeLayout(
-                board: node.board,
-                center: CGPoint(x: node.center.x + horizontalOffset, y: node.center.y),
-                depth: node.depth
-            )
-        }
-        let width = max(360, maximumX - minimumX + 300)
-        let height = max(300, 150 + CGFloat(max(1, leafIndex)) * rowSpacing)
-        return (result, width, height)
+        place(root, depth: 0, centerX: 0)
+        let offset = 190 - minX
+        result = result.map { BeamNodeLayout(board: $0.board, center: CGPoint(x: $0.center.x + offset, y: $0.center.y), depth: $0.depth) }
+        return (result, max(380, maxX - minX + 380), max(330, 230 + CGFloat(maxDepth) * rowSpacing))
     }
 
-    private func beamPoint(
-        center: CGPoint,
-        supportPosition: Int,
-        pointPosition: Int,
-        angle: Double
-    ) -> CGPoint {
-        let pivot = CGPoint(
-            x: center.x + CGFloat(supportPosition) * beamWidth / 8,
-            y: center.y + 13
-        )
-        let horizontalDistance = CGFloat(pointPosition - supportPosition) * beamWidth / 8
-        let cosine = CGFloat(cos(angle))
-        let sine = CGFloat(sin(angle))
-        return CGPoint(
-            x: pivot.x + horizontalDistance * cosine,
-            y: pivot.y + horizontalDistance * sine
-        )
+    private func beamPoint(center: CGPoint, supportPosition: Int, pointPosition: Int, angle: Double) -> CGPoint {
+        let pivot = CGPoint(x: center.x + CGFloat(supportPosition) * beamWidth / 8, y: center.y + 12)
+        let arm = CGFloat(pointPosition - supportPosition) * beamWidth / 8
+        return CGPoint(x: pivot.x + arm * CGFloat(cos(angle)), y: pivot.y + arm * CGFloat(sin(angle)))
     }
 
     private func beamNode(_ node: BeamNodeLayout) -> some View {
         let board = node.board
-        let parent = board.parentID.flatMap { parentID in store.boards.first(where: { $0.id == parentID }) }
-        let connectionSide = board.parentPosition < 0 ? "左側" : "右側"
-
-        return VStack(spacing: 4) {
-            Text("天秤 \(board.number) ・ \(board.totalMass)kg")
-                .font(.caption.bold())
-                .foregroundStyle(store.palette.primaryText)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(store.palette.surface, in: Capsule())
-
-            if let parent {
-                Text("天秤 \(parent.number) の\(connectionSide)に糸で接続")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(store.palette.accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, 5)
-            } else {
-                Text("天井から糸で吊り下げ")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(store.palette.accent)
+        return VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                Text("BALANCE \(board.number)")
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .tracking(1)
+                Text("· \(board.totalMass) kg")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
             }
+            .foregroundStyle(store.palette.primaryText)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(store.palette.surface.opacity(0.96), in: Capsule())
+            .overlay(Capsule().stroke(store.palette.border, lineWidth: 1))
+            .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+            .padding(.bottom, 9)
 
             ZStack {
-                Capsule().fill(store.palette.accent).frame(width: beamWidth, height: 8)
+                // A metallic beam with a bright upper edge and dark lower edge.
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(LinearGradient(colors: [Color(white: 0.94), Color(white: 0.62), Color(white: 0.34)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: beamWidth, height: 12)
+                    .overlay(alignment: .top) {
+                        Capsule().fill(.white.opacity(0.9)).frame(height: 2).padding(.horizontal, 5)
+                    }
+                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.black.opacity(0.3), lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.22), radius: 5, y: 4)
 
                 ForEach(store.children(of: board)) { child in
-                    Circle()
-                        .fill(store.palette.surface)
-                        .frame(width: 11, height: 11)
-                        .overlay(Circle().stroke(store.palette.accent, lineWidth: 2.5))
-                        .offset(x: CGFloat(child.parentPosition) * beamWidth / 8)
+                    attachmentEyelet
+                        .offset(x: CGFloat(child.parentPosition) * beamWidth / 8, y: -1)
                 }
-
-                // The suspension cord is tied to the beam itself. No triangular
-                // support is drawn beneath a beam that is hanging in mid-air.
-                Circle()
-                    .fill(store.palette.surface)
-                    .frame(width: 15, height: 15)
-                    .overlay(Circle().stroke(store.palette.primaryText, lineWidth: 2.5))
-                    .offset(x: CGFloat(board.suspensionPosition - board.supportPosition) * beamWidth / 8)
+                attachmentEyelet
+                    .offset(x: CGFloat(board.suspensionPosition - board.supportPosition) * beamWidth / 8, y: -1)
 
                 ForEach(board.weights) { weight in
-                    DraggableWeightMarker(
-                        weight: weight,
-                        beamWidth: beamWidth,
-                        isEnabled: !store.solved,
-                        onDrop: { newPosition in
-                            store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
-                        }
-                    )
+                    DraggableWeightMarker(weight: weight, beamWidth: beamWidth, isEnabled: !store.solved) { newPosition in
+                        store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
+                    }
+                    .offset(x: CGFloat(board.supportPosition) * beamWidth / 8)
                 }
             }
-            .frame(width: beamWidth + 48, height: 50)
-            .rotationEffect(
-                .radians(board.beamAngle),
-                anchor: UnitPoint(
-                    x: 0.5 + CGFloat(board.supportPosition) * beamWidth / 8 / (beamWidth + 48),
-                    y: 0.5
-                )
-            )
-            .animation(.spring(response: 0.42, dampingFraction: 0.72), value: board.momentDifference)
+            .frame(width: beamWidth + 28, height: 64)
+            .rotationEffect(.radians(board.beamAngle), anchor: UnitPoint(x: 0.5 + CGFloat(board.supportPosition) * beamWidth / 8 / (beamWidth + 28), y: 0.5))
+            .animation(.spring(response: 0.42, dampingFraction: 0.76), value: board.momentDifference)
 
-            HStack(spacing: 12) {
+            // Each balance keeps its own fulcrum. The connecting cord is tied to
+            // the beam at its specified eyelet, never to this triangular support.
+            ZStack {
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: 0))
+                    path.addLine(to: CGPoint(x: 22, y: 28))
+                    path.addLine(to: CGPoint(x: -22, y: 28))
+                    path.closeSubpath()
+                }
+                .fill(LinearGradient(colors: [Color(white: 0.86), Color(white: 0.42)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay {
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: 0))
+                        path.addLine(to: CGPoint(x: 22, y: 28))
+                        path.addLine(to: CGPoint(x: -22, y: 28))
+                        path.closeSubpath()
+                    }.stroke(Color.black.opacity(0.32), lineWidth: 1)
+                }
+                Circle().fill(Color(white: 0.24)).frame(width: 9, height: 9).offset(y: 1)
+            }
+            .offset(x: CGFloat(board.supportPosition) * beamWidth / 8, y: -1)
+            .frame(height: 28)
+
+            HStack(spacing: 13) {
                 Text("左 \(board.leftMoment)")
                 Text("右 \(board.rightMoment)")
-                Text(board.isBalanced ? "均衡" : "傾きあり")
-                    .foregroundStyle(board.isBalanced ? store.palette.accent : store.palette.secondaryText)
+                Text(board.isBalanced ? "均衡" : "傾き")
+                    .foregroundStyle(board.isBalanced ? .green : .orange)
             }
-            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .font(.system(size: 10, weight: .bold, design: .rounded))
             .foregroundStyle(store.palette.secondaryText)
+            .padding(.top, 4)
         }
-        .frame(width: beamWidth + 56, height: nodeHeight)
+        .frame(width: beamWidth + 54, height: 142)
     }
 
-    private func legend(color: Color, text: String) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 7, height: 7)
-            Text(text).font(.caption2).foregroundStyle(store.palette.secondaryText)
-        }
+    private var attachmentEyelet: some View {
+        Circle()
+            .fill(LinearGradient(colors: [.white, Color(white: 0.55)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: 12, height: 12)
+            .overlay(Circle().stroke(Color(white: 0.25), lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.22), radius: 2, y: 1)
     }
 }
