@@ -231,7 +231,6 @@ private struct DraggableWeightMarker: View {
 private struct ConnectedBeamCanvas: View {
     @EnvironmentObject private var store: GameStore
     @State private var zoomScale: CGFloat = 1
-    @State private var ropeMotionStart = Date.timeIntervalSinceReferenceDate
     private let beamWidth: CGFloat = 236
     private let rowSpacing: CGFloat = 194
 
@@ -245,18 +244,7 @@ private struct ConnectedBeamCanvas: View {
                 ScrollView([.horizontal, .vertical], showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
                         apparatusBackdrop(size: CGSize(width: layout.width, height: layout.height))
-                        TimelineView(
-                            .animation(
-                                minimumInterval: 1.0 / 30.0,
-                                paused: Date.timeIntervalSinceReferenceDate - ropeMotionStart > 3.5
-                            )
-                        ) { timeline in
-                            connectionRopes(
-                                layout.nodes,
-                                time: timeline.date.timeIntervalSinceReferenceDate,
-                                motionStart: ropeMotionStart
-                            )
-                        }
+                        connectionRopes(layout.nodes)
                         ForEach(layout.nodes) { node in
                             beamNode(node).position(node.center)
                         }
@@ -296,10 +284,6 @@ private struct ConnectedBeamCanvas: View {
                 .padding(.horizontal, 4)
             }
         }
-        .onChange(of: store.boards.map(\.momentDifference)) { _, _ in
-            // A new drag impulse restarts the rope's damped oscillation.
-            ropeMotionStart = Date.timeIntervalSinceReferenceDate
-        }
     }
 
     private func apparatusBackdrop(size: CGSize) -> some View {
@@ -321,118 +305,126 @@ private struct ConnectedBeamCanvas: View {
         }
     }
 
-    private func connectionRopes(_ nodes: [BeamNodeLayout], time: TimeInterval, motionStart: TimeInterval) -> some View {
+    /// Ideal, taut, inextensible cords. In this quasi-static puzzle model
+    /// the load is stationary, so each hanging cord is vertical. Its upper
+    /// endpoint follows the rotated parent eyelet and its lower endpoint is
+    /// the child beam's actual suspension pivot.
+    private func connectionRopes(_ nodes: [BeamNodeLayout]) -> some View {
         Canvas { context, _ in
-            // The uppermost balance hangs from a ceiling rail at its own
-            // off-centre eyelet. This is not the triangular fulcrum.
             if let root = nodes.first(where: { $0.board.parentID == nil }) {
-                let anchor = beamPoint(
+                let pivot = beamPoint(
                     center: beamAxisCenter(root),
                     supportPosition: root.board.supportPosition,
                     pointPosition: root.board.suspensionPosition,
                     angle: root.board.beamAngle
                 )
                 var ceiling = Path()
-                ceiling.move(to: CGPoint(x: anchor.x - 88, y: 22))
-                ceiling.addLine(to: CGPoint(x: anchor.x + 88, y: 22))
+                ceiling.move(to: CGPoint(x: pivot.x - 88, y: 22))
+                ceiling.addLine(to: CGPoint(x: pivot.x + 88, y: 22))
                 context.stroke(
                     ceiling,
                     with: .color(store.palette.secondaryText.opacity(0.62)),
                     style: StrokeStyle(lineWidth: 5, lineCap: .round)
                 )
-                var hanger = Path()
-                hanger.move(to: CGPoint(x: anchor.x, y: 22))
-                hanger.addLine(to: anchor)
-                context.stroke(
-                    hanger,
-                    with: .color(Color(red: 0.48, green: 0.43, blue: 0.34)),
-                    style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                )
-                var hangerHighlight = Path()
-                hangerHighlight.move(to: CGPoint(x: anchor.x - 0.8, y: 22))
-                hangerHighlight.addLine(to: CGPoint(x: anchor.x - 0.8, y: anchor.y))
-                context.stroke(hangerHighlight, with: .color(.white.opacity(0.55)), lineWidth: 0.8)
+                drawTautCord(from: CGPoint(x: pivot.x, y: 22), to: pivot, in: &context)
             }
 
-            // Each inter-beam cord joins beam eyelets, never the triangular
-            // support. Small damped movement keeps the cord visually alive.
             for node in nodes {
                 guard let parentID = node.board.parentID,
                       let parent = nodes.first(where: { $0.id == parentID }) else { continue }
-                let start = beamPoint(
+                let upperEyelet = beamPoint(
                     center: beamAxisCenter(parent),
                     supportPosition: parent.board.supportPosition,
                     pointPosition: node.board.parentPosition,
                     angle: parent.board.beamAngle
                 )
-                let end = beamPoint(
+                let lowerEyelet = beamPoint(
                     center: beamAxisCenter(node),
                     supportPosition: node.board.supportPosition,
                     pointPosition: node.board.suspensionPosition,
                     angle: node.board.beamAngle
                 )
-                let elapsed = max(0, time - motionStart)
-                let damping = exp(-elapsed * 1.65)
-                let motionAmplitude = min(
-                    2.8,
-                    abs(parent.board.beamAngle - node.board.beamAngle) * 7.0
-                        + abs(node.board.beamAngle) * 4.0
-                )
-                let oscillation = sin(elapsed * 5.2 + Double(node.board.number) * 0.73)
-                    * motionAmplitude
-                    * damping
-                    * exp(-Double(node.depth) * 0.18)
-                // Higher tension keeps the cord straighter; a lightly loaded
-                // cord shows a little more natural catenary sag.
-                let tensionSag = max(1.5, 6.0 - node.board.transmittedTension * 0.8)
-                let sag = CGFloat(tensionSag + oscillation * 0.45)
-                let control = CGPoint(
-                    x: (start.x + end.x) / 2 + CGFloat(oscillation) * 1.1,
-                    y: (start.y + end.y) / 2 + sag
-                )
-                var rope = Path()
-                rope.move(to: start)
-                rope.addQuadCurve(to: end, control: control)
-                context.stroke(
-                    rope,
-                    with: .color(Color(red: 0.42, green: 0.37, blue: 0.29)),
-                    style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                )
-                var highlight = Path()
-                highlight.move(to: CGPoint(x: start.x - 0.8, y: start.y))
-                highlight.addQuadCurve(
-                    to: CGPoint(x: end.x - 0.8, y: end.y),
-                    control: CGPoint(x: control.x - 0.8, y: control.y - 0.4)
-                )
-                context.stroke(highlight, with: .color(.white.opacity(0.48)), lineWidth: 0.8)
+                drawTautCord(from: upperEyelet, to: lowerEyelet, in: &context)
             }
         }
     }
 
+    private func drawTautCord(from start: CGPoint, to end: CGPoint, in context: inout GraphicsContext) {
+        var cord = Path()
+        cord.move(to: start)
+        cord.addLine(to: end)
+        context.stroke(
+            cord,
+            with: .color(Color(red: 0.38, green: 0.32, blue: 0.24)),
+            style: StrokeStyle(lineWidth: 3, lineCap: .round)
+        )
+        var highlight = Path()
+        highlight.move(to: CGPoint(x: start.x - 0.8, y: start.y))
+        highlight.addLine(to: CGPoint(x: end.x - 0.8, y: end.y))
+        context.stroke(highlight, with: .color(.white.opacity(0.52)), lineWidth: 0.8)
+
+        for point in [start, end] {
+            let eyelet = CGRect(x: point.x - 3.5, y: point.y - 3.5, width: 7, height: 7)
+            context.fill(Path(ellipseIn: eyelet), with: .color(Color(red: 0.26, green: 0.23, blue: 0.19)))
+            context.stroke(Path(ellipseIn: eyelet), with: .color(.white.opacity(0.7)), lineWidth: 0.8)
+        }
+    }
+
+    /// Place every child from the parent's rotated rope eyelet. The rope
+    /// length is fixed; when a parent tilts, the attachment point moves and
+    /// the entire child assembly follows it instead of remaining on a row.
     private func makeLayouts() -> (nodes: [BeamNodeLayout], width: CGFloat, height: CGFloat) {
         guard let root = store.rootBoards.first else { return ([], 360, 300) }
         var result: [BeamNodeLayout] = []
-        var minX: CGFloat = 0
-        var maxX: CGFloat = 0
-        var maxDepth = 0
+        let rootAxis = CGPoint(x: 0, y: 120)
+        let ropeLength = rowSpacing
 
-        func place(_ board: BalanceBoard, depth: Int, centerX: CGFloat) {
-            maxDepth = max(maxDepth, depth)
-            minX = min(minX, centerX)
-            maxX = max(maxX, centerX)
-            result.append(BeamNodeLayout(board: board, center: CGPoint(x: centerX, y: 112 + CGFloat(depth) * rowSpacing), depth: depth))
+        func place(_ board: BalanceBoard, depth: Int, axisCenter: CGPoint) {
+            let nodeCenter = CGPoint(x: axisCenter.x, y: axisCenter.y - 8)
+            let node = BeamNodeLayout(board: board, center: nodeCenter, depth: depth)
+            result.append(node)
+
             for child in store.children(of: board) {
-                // A chain uses one rope per beam. Keep successive beams on
-                // separate rows and align the child's suspension eyelet to
-                // the parent's actual attachment point.
-                let childX = centerX + CGFloat(child.parentPosition - child.suspensionPosition) * beamWidth / 8
-                place(child, depth: depth + 1, centerX: childX)
+                let parentEyelet = beamPoint(
+                    center: axisCenter,
+                    supportPosition: board.supportPosition,
+                    pointPosition: child.parentPosition,
+                    angle: board.beamAngle
+                )
+                // A stationary ideal cord carries tension vertically and
+                // keeps its exact length while the child follows the eyelet.
+                let childPivot = CGPoint(x: parentEyelet.x, y: parentEyelet.y + ropeLength)
+                let childAxis = CGPoint(
+                    x: childPivot.x - CGFloat(child.suspensionPosition) * beamWidth / 8,
+                    y: childPivot.y
+                )
+                place(child, depth: depth + 1, axisCenter: childAxis)
             }
         }
-        place(root, depth: 0, centerX: 0)
-        let offset = 190 - minX
-        result = result.map { BeamNodeLayout(board: $0.board, center: CGPoint(x: $0.center.x + offset, y: $0.center.y), depth: $0.depth) }
-        return (result, max(380, maxX - minX + 380), max(330, 230 + CGFloat(maxDepth) * rowSpacing))
+
+        let rootAxisCenter = CGPoint(
+            x: rootAxis.x - CGFloat(root.suspensionPosition) * beamWidth / 8,
+            y: rootAxis.y
+        )
+        place(root, depth: 0, axisCenter: rootAxisCenter)
+
+        let halfExtent = beamWidth / 2 + 70
+        let minX = (result.map(\.center.x).min() ?? 0) - halfExtent
+        let maxX = (result.map(\.center.x).max() ?? 0) + halfExtent
+        let offsetX = 190 - minX
+        result = result.map {
+            BeamNodeLayout(
+                board: $0.board,
+                center: CGPoint(x: $0.center.x + offsetX, y: $0.center.y),
+                depth: $0.depth
+            )
+        }
+        let maxDepth = result.map(\.depth).max() ?? 0
+        return (
+            result,
+            max(380, maxX - minX),
+            max(330, 230 + CGFloat(maxDepth) * ropeLength)
+        )
     }
 
     private func beamAxisCenter(_ node: BeamNodeLayout) -> CGPoint {
