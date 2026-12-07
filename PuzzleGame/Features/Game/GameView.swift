@@ -528,13 +528,22 @@ private struct ConnectedBeamCanvas: View {
             .offset(x: CGFloat(board.supportPosition) * beamWidth / 8, y: -26)
             .frame(height: 28)
 
-            HStack(spacing: 13) {
+            HStack(spacing: 9) {
                 Text("左 \(board.leftMoment)")
                 Text("右 \(board.rightMoment)")
-                Text(board.isBalanced ? "均衡" : "傾き")
-                    .foregroundStyle(board.isBalanced ? .green : .orange)
+                Text("張力 \(String(format: "%.1f", board.transmittedTension))")
+                Text(
+                    board.isBalanced
+                        ? "均衡"
+                        : (board.transmittedTension <= 0 ? "糸ゆるみ" : "傾き")
+                )
+                .foregroundStyle(
+                    board.isBalanced
+                        ? .green
+                        : (board.transmittedTension <= 0 ? .red : .orange)
+                )
             }
-            .font(.system(size: 10, weight: .bold, design: .rounded))
+            .font(.system(size: 9, weight: .bold, design: .rounded))
             .foregroundStyle(store.palette.secondaryText)
             .padding(.top, 4)
         }
