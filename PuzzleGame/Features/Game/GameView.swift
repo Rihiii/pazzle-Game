@@ -243,7 +243,9 @@ private struct ConnectedBeamCanvas: View {
                 ScrollView([.horizontal, .vertical], showsIndicators: false) {
                     ZStack(alignment: .topLeading) {
                         apparatusBackdrop(size: CGSize(width: layout.width, height: layout.height))
-                        connectionRopes(layout.nodes)
+                        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: false)) { timeline in
+                            connectionRopes(layout.nodes, time: timeline.date.timeIntervalSinceReferenceDate)
+                        }
                         ForEach(layout.nodes) { node in
                             beamNode(node).position(node.center)
                         }
@@ -304,21 +306,78 @@ private struct ConnectedBeamCanvas: View {
         }
     }
 
-    private func connectionRopes(_ nodes: [BeamNodeLayout]) -> some View {
+    private func connectionRopes(_ nodes: [BeamNodeLayout], time: TimeInterval) -> some View {
         Canvas { context, _ in
+            // The uppermost balance hangs from a ceiling rail at its own
+            // off-centre eyelet. This is not the triangular fulcrum.
+            if let root = nodes.first(where: { $0.board.parentID == nil }) {
+                let anchor = beamPoint(
+                    center: root.center,
+                    supportPosition: root.board.supportPosition,
+                    pointPosition: root.board.suspensionPosition,
+                    angle: root.board.beamAngle
+                )
+                var ceiling = Path()
+                ceiling.move(to: CGPoint(x: anchor.x - 88, y: 22))
+                ceiling.addLine(to: CGPoint(x: anchor.x + 88, y: 22))
+                context.stroke(
+                    ceiling,
+                    with: .color(store.palette.secondaryText.opacity(0.62)),
+                    style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                )
+                var hanger = Path()
+                hanger.move(to: CGPoint(x: anchor.x, y: 22))
+                hanger.addLine(to: anchor)
+                context.stroke(
+                    hanger,
+                    with: .color(Color(red: 0.48, green: 0.43, blue: 0.34)),
+                    style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                )
+                var hangerHighlight = Path()
+                hangerHighlight.move(to: CGPoint(x: anchor.x - 0.8, y: 22))
+                hangerHighlight.addLine(to: CGPoint(x: anchor.x - 0.8, y: anchor.y))
+                context.stroke(hangerHighlight, with: .color(.white.opacity(0.55)), lineWidth: 0.8)
+            }
+
+            // Each inter-beam cord joins beam eyelets, never the triangular
+            // support. Small damped movement keeps the cord visually alive.
             for node in nodes {
                 guard let parentID = node.board.parentID,
                       let parent = nodes.first(where: { $0.id == parentID }) else { continue }
-                let start = beamPoint(center: parent.center, supportPosition: parent.board.supportPosition, pointPosition: node.board.parentPosition, angle: parent.board.beamAngle)
-                let end = beamPoint(center: node.center, supportPosition: node.board.supportPosition, pointPosition: node.board.suspensionPosition, angle: node.board.beamAngle)
+                let start = beamPoint(
+                    center: parent.center,
+                    supportPosition: parent.board.supportPosition,
+                    pointPosition: node.board.parentPosition,
+                    angle: parent.board.beamAngle
+                )
+                let end = beamPoint(
+                    center: node.center,
+                    supportPosition: node.board.supportPosition,
+                    pointPosition: node.board.suspensionPosition,
+                    angle: node.board.beamAngle
+                )
+                let oscillation = sin(time * 2.1 + Double(node.board.number) * 0.73)
+                    * exp(-Double(node.depth) * 0.18)
+                let sag = CGFloat(3.5 + oscillation * 1.2)
+                let control = CGPoint(
+                    x: (start.x + end.x) / 2 + CGFloat(oscillation) * 1.1,
+                    y: (start.y + end.y) / 2 + sag
+                )
                 var rope = Path()
                 rope.move(to: start)
-                rope.addLine(to: end)
-                context.stroke(rope, with: .color(Color(red: 0.48, green: 0.43, blue: 0.34)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                rope.addQuadCurve(to: end, control: control)
+                context.stroke(
+                    rope,
+                    with: .color(Color(red: 0.42, green: 0.37, blue: 0.29)),
+                    style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                )
                 var highlight = Path()
                 highlight.move(to: CGPoint(x: start.x - 0.8, y: start.y))
-                highlight.addLine(to: CGPoint(x: end.x - 0.8, y: end.y))
-                context.stroke(highlight, with: .color(.white.opacity(0.55)), lineWidth: 0.8)
+                highlight.addQuadCurve(
+                    to: CGPoint(x: end.x - 0.8, y: end.y),
+                    control: CGPoint(x: control.x - 0.8, y: control.y - 0.4)
+                )
+                context.stroke(highlight, with: .color(.white.opacity(0.48)), lineWidth: 0.8)
             }
         }
     }
