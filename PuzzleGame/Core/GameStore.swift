@@ -94,14 +94,10 @@ struct BalancePuzzle: Identifiable {
             // The root carries only the two rope-connected lower beams.
             // Each lower beam has exactly one movable load on one side;
             // the beam's own uniform mass supplies its physical centre of mass.
-            let beamMass = scale
-            // Start each lower beam deliberately out of balance: place its single movable load
-            // on the far side of the suspension pivot. The near-side slot remains
-            // available so the player can restore equilibrium by dragging the load.
-            let initialMovablePosition = suspensionPosition > 0 ? -3 : 3
-            let weights: [BalanceWeight] = parentID == nil
-                ? []
-                : [BalanceWeight(mass: 2 * scale, position: initialMovablePosition, isMovable: true)]
+            let beamMass = scale + (number % 2)
+            // No weight is pre-installed. Every movable weight must be taken
+            // from the bottom tray and placed by the player.
+            let weights: [BalanceWeight] = []
             let totalMass = beamMass + weights.reduce(0) { $0 + $1.mass } + childMass
 
             boards.append(BalanceBoard(
@@ -123,7 +119,7 @@ struct BalancePuzzle: Identifiable {
             parentID: nil,
             parentPosition: 0,
             suspensionPosition: 0,
-            depth: 2,
+            depth: min(5, 2 + (safeLevel - 1) / 2),
             nextNumber: &number
         )
 
@@ -188,6 +184,7 @@ struct PuzzleRecord: Identifiable, Codable {
 final class GameStore: ObservableObject {
     @Published private(set) var puzzle: BalancePuzzle
     @Published private(set) var boards: [BalanceBoard]
+    @Published private(set) var availableWeights: [Int]
     @Published private(set) var level: Int
     @Published private(set) var attempts = 0
     @Published private(set) var solved = false
@@ -213,6 +210,7 @@ final class GameStore: ObservableObject {
         let initialPuzzle = BalancePuzzle.make(level: saved)
         puzzle = initialPuzzle
         boards = initialPuzzle.initialBoards
+        availableWeights = Self.makeWeightTray(boardCount: initialPuzzle.initialBoards.count)
         selectedTheme = PuzzleTheme(rawValue: UserDefaults.standard.string(forKey: "physicsPuzzle.theme.v1") ?? "") ?? .forest
         if let data = UserDefaults.standard.data(forKey: recordsKey),
            let decoded = try? JSONDecoder().decode([PuzzleRecord].self, from: data) {
@@ -224,6 +222,33 @@ final class GameStore: ObservableObject {
 
     func children(of board: BalanceBoard) -> [BalanceBoard] {
         boards.filter { $0.parentID == board.id }.sorted { $0.parentPosition < $1.parentPosition }
+    }
+
+    private static func makeWeightTray(boardCount: Int) -> [Int] {
+        let count = max(8, boardCount * 2)
+        return (0..<count).map { [1, 2, 3, 4][$0 % 4] }
+    }
+
+    func placeWeight(boardID: UUID, mass: Int, at proposedPosition: Int) {
+        guard !solved,
+              let boardIndex = boards.firstIndex(where: { $0.id == boardID }),
+              let trayIndex = availableWeights.firstIndex(of: mass) else { return }
+        let position = min(3, max(-3, proposedPosition))
+        let board = boards[boardIndex]
+        let structuralPositions = children(of: board).map(\\.parentPosition)
+            + [board.suspensionPosition, board.supportPosition]
+        guard !structuralPositions.contains(position),
+              !board.weights.contains(where: { $0.position == position }) else { return }
+
+        withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.68)) {
+            boards[boardIndex].weights.append(
+                BalanceWeight(mass: mass, position: position, isMovable: true)
+            )
+            availableWeights.remove(at: trayIndex)
+            recalculateLoads()
+        }
+        attempts += 1
+        if isBalanced { completePuzzle() }
     }
 
     func moveWeight(boardID: UUID, weightID: UUID, to proposedPosition: Int) {
@@ -303,6 +328,7 @@ final class GameStore: ObservableObject {
         level += 1
         puzzle = BalancePuzzle.make(level: level)
         boards = puzzle.initialBoards
+        availableWeights = Self.makeWeightTray(boardCount: puzzle.initialBoards.count)
         attempts = 0
         solved = false
         hintStep = 0
