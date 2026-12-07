@@ -36,8 +36,10 @@ struct BalanceBoard: Identifiable {
     let parentPosition: Int
     /// The triangular fulcrum position on this beam (-4...4).
     let supportPosition: Int
-    /// Rope eyelet position, independent from the triangular fulcrum.
+    /// Rope eyelet position on this beam.
     let suspensionPosition: Int
+    /// Uniform beam mass; its centre of mass is at position zero.
+    let beamMass: Int
     var weights: [BalanceWeight]
     var leftMoment: Int = 0
     var rightMoment: Int = 0
@@ -89,18 +91,15 @@ struct BalancePuzzle: Identifiable {
                 }
             }
 
-            let fixedMass = suspensionPosition == 0 ? scale : 5 * scale
-            let fixedPosition = suspensionPosition == 0
-                ? -2
-                : (suspensionPosition > 0 ? 3 : -3)
-            let initialMovablePosition = suspensionPosition == 0
-                ? 1
-                : (suspensionPosition > 0 ? -1 : 1)
-            let weights = [
-                BalanceWeight(mass: fixedMass, position: fixedPosition, isMovable: false),
-                BalanceWeight(mass: scale, position: initialMovablePosition, isMovable: true)
-            ]
-            let totalMass = fixedMass + scale + childMass
+            // The root carries only the two rope-connected lower beams.
+            // Each lower beam has exactly one movable load on one side;
+            // the beam's own uniform mass supplies its physical centre of mass.
+            let beamMass = scale
+            let initialMovablePosition = suspensionPosition > 0 ? 3 : -3
+            let weights: [BalanceWeight] = parentID == nil
+                ? []
+                : [BalanceWeight(mass: 2 * scale, position: initialMovablePosition, isMovable: true)]
+            let totalMass = beamMass + weights.reduce(0) { $0 + $1.mass } + childMass
 
             boards.append(BalanceBoard(
                 id: id,
@@ -109,6 +108,7 @@ struct BalancePuzzle: Identifiable {
                 parentPosition: parentPosition,
                 supportPosition: suspensionPosition,
                 suspensionPosition: suspensionPosition,
+                beamMass: beamMass,
                 weights: weights,
                 totalMass: totalMass
             ))
@@ -131,9 +131,12 @@ struct BalancePuzzle: Identifiable {
             if let value = cache[id] { return value }
             guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0) }
 
-            var mass = board.weights.reduce(0) { $0 + $1.mass }
+            var mass = board.beamMass + board.weights.reduce(0) { $0 + $1.mass }
             var left = 0
             var right = 0
+            let beamArm = -board.suspensionPosition
+            if beamArm < 0 { left += board.beamMass * abs(beamArm) }
+            else if beamArm > 0 { right += board.beamMass * beamArm }
 
             for weight in board.weights {
                 let arm = weight.position - board.suspensionPosition
@@ -254,9 +257,12 @@ final class GameStore: ObservableObject {
             if let value = cache[id] { return value }
             guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0) }
 
-            var mass = board.weights.reduce(0) { $0 + $1.mass }
+            var mass = board.beamMass + board.weights.reduce(0) { $0 + $1.mass }
             var left = 0
             var right = 0
+            let beamArm = -board.suspensionPosition
+            if beamArm < 0 { left += board.beamMass * abs(beamArm) }
+            else if beamArm > 0 { right += board.beamMass * beamArm }
 
             for weight in board.weights {
                 let arm = weight.position - board.suspensionPosition
