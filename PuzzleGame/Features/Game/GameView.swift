@@ -421,8 +421,9 @@ private struct ConnectedBeamCanvas: View {
             maxX = max(maxX, centerX)
             result.append(BeamNodeLayout(board: board, center: CGPoint(x: centerX, y: 112 + CGFloat(depth) * rowSpacing), depth: depth))
             for child in store.children(of: board) {
-                // The child's own rope eyelet is aligned directly beneath the
-                // exact attachment point on the parent beam: no diagonal shortcut.
+                // A chain uses one rope per beam. Keep successive beams on
+                // separate rows and align the child's suspension eyelet to
+                // the parent's actual attachment point.
                 let childX = centerX + CGFloat(child.parentPosition - child.suspensionPosition) * beamWidth / 8
                 place(child, depth: depth + 1, centerX: childX)
             }
@@ -485,48 +486,28 @@ private struct ConnectedBeamCanvas: View {
                 attachmentEyelet
                     .offset(x: CGFloat(board.suspensionPosition) * beamWidth / 8, y: -1)
 
-                ForEach(board.weights) { weight in
+                // Fixed balancing loads are represented by the connected rope system.
+                // Only the single movable blue weight is drawn on the beam.
+                ForEach(board.weights.filter(\.isMovable)) { weight in
                     DraggableWeightMarker(weight: weight, beamWidth: beamWidth, isEnabled: !store.solved) { newPosition in
                         store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
                     }
                 }
             }
             .frame(width: beamWidth + 28, height: 64)
-            // Rotate around the actual contact point: the triangle tip
-            // touches the underside of the beam at this exact location.
+            // Rotate around the beam's rope connection; there is no triangular fulcrum.
             .rotationEffect(
                 .radians(board.beamAngle),
                 anchor: UnitPoint(
-                    x: 0.5 + CGFloat(board.supportPosition) * beamWidth / 8 / (beamWidth + 28),
-                    y: 0.59375
+                    x: 0.5 + CGFloat(board.suspensionPosition) * beamWidth / 8 / (beamWidth + 28),
+                    y: 0.5
                 )
             )
             .animation(.spring(response: 0.42, dampingFraction: 0.76), value: board.momentDifference)
 
-            // Each balance keeps its own fulcrum. The connecting cord is tied to
-            // the beam at its specified eyelet, never to this triangular support.
-            ZStack {
-                Path { path in
-                    path.move(to: CGPoint(x: 0, y: 0))
-                    path.addLine(to: CGPoint(x: 22, y: 28))
-                    path.addLine(to: CGPoint(x: -22, y: 28))
-                    path.closeSubpath()
-                }
-                .fill(LinearGradient(colors: [Color(white: 0.86), Color(white: 0.42)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    Path { path in
-                        path.move(to: CGPoint(x: 0, y: 0))
-                        path.addLine(to: CGPoint(x: 22, y: 28))
-                        path.addLine(to: CGPoint(x: -22, y: 28))
-                        path.closeSubpath()
-                    }.stroke(Color.black.opacity(0.32), lineWidth: 1)
-                }
-                Circle().fill(Color(white: 0.24)).frame(width: 9, height: 9).offset(y: 1)
-            }
-            // Lift the triangular fulcrum until its tip physically
-            // contacts the beam underside; no visible floating gap.
-            .offset(x: CGFloat(board.supportPosition) * beamWidth / 8, y: -26)
-            .frame(height: 28)
+            // Suspended beams have no triangular stand or floor fulcrum.
+            // The rope eyelet is the visible suspension point.
+            Color.clear.frame(height: 4)
 
             HStack(spacing: 9) {
                 Text("左 \(board.leftMoment)")
