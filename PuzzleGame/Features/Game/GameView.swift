@@ -356,9 +356,15 @@ private struct ConnectedBeamCanvas: View {
                     pointPosition: node.board.suspensionPosition,
                     angle: node.board.beamAngle
                 )
+                let motionAmplitude = min(
+                    2.8,
+                    abs(parent.board.beamAngle - node.board.beamAngle) * 7.0
+                        + abs(node.board.beamAngle) * 4.0
+                )
                 let oscillation = sin(time * 2.1 + Double(node.board.number) * 0.73)
+                    * motionAmplitude
                     * exp(-Double(node.depth) * 0.18)
-                let sag = CGFloat(3.5 + oscillation * 1.2)
+                let sag = CGFloat(3.5 + oscillation * 0.45)
                 let control = CGPoint(
                     x: (start.x + end.x) / 2 + CGFloat(oscillation) * 1.1,
                     y: (start.y + end.y) / 2 + sag
