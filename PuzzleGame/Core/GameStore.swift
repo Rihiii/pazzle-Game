@@ -336,10 +336,9 @@ final class GameStore: ObservableObject {
     /// Integrates angular motion from gravity torque, rotational inertia and damping.
     var physicsSettled: Bool {
         boards.allSatisfy { board in
-            let restingAgainstStop = abs(board.beamAngle) >= 0.479
-                && Double(board.momentDifference) * board.beamAngle > 0
+            let remainingTorque = abs(Double(board.momentDifference) * cos(board.beamAngle))
             return abs(board.angularVelocity) < 0.003
-                && (board.momentDifference == 0 || restingAgainstStop)
+                && (board.momentDifference == 0 || remainingTorque < 0.015)
         }
     }
 
@@ -349,8 +348,7 @@ final class GameStore: ObservableObject {
         guard dt > 0 else { return }
         let gravity = 9.80665
         let metresPerUnit = 0.12
-        let maximumAngle = 0.48
-        let damping = 2.4
+        let damping = 1.8
 
         for index in boards.indices {
             let board = boards[index]
@@ -373,16 +371,11 @@ final class GameStore: ObservableObject {
             let torque = Double(board.momentDifference)
                 * gravity * metresPerUnit * cos(board.beamAngle)
             let angularAcceleration = torque / max(inertia, 0.002)
-            var velocity = (board.angularVelocity + angularAcceleration * dt) * exp(-damping * dt)
-            var angle = board.beamAngle + velocity * dt
+            let velocity = (board.angularVelocity + angularAcceleration * dt) * exp(-damping * dt)
+            let angle = board.beamAngle + velocity * dt
 
-            if angle > maximumAngle {
-                angle = maximumAngle
-                velocity = 0
-            } else if angle < -maximumAngle {
-                angle = -maximumAngle
-                velocity = 0
-            }
+            // No invisible angle clamp: an unbalanced suspended beam can rotate
+            // toward its natural hanging equilibrium under gravity.
             boards[index].angularVelocity = velocity
             boards[index].beamAngle = angle
         }
