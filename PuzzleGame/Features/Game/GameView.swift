@@ -306,17 +306,6 @@ private struct ConnectedBeamCanvas: View {
 
     private func connectionRopes(_ nodes: [BeamNodeLayout]) -> some View {
         Canvas { context, _ in
-            if let root = nodes.first(where: { $0.board.parentID == nil }) {
-                let anchor = beamPoint(center: root.center, supportPosition: root.board.supportPosition, pointPosition: root.board.suspensionPosition, angle: root.board.beamAngle)
-                var ceiling = Path()
-                ceiling.move(to: CGPoint(x: anchor.x - 88, y: 22))
-                ceiling.addLine(to: CGPoint(x: anchor.x + 88, y: 22))
-                context.stroke(ceiling, with: .color(store.palette.secondaryText.opacity(0.55)), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-                var hanger = Path()
-                hanger.move(to: CGPoint(x: anchor.x, y: 22))
-                hanger.addLine(to: anchor)
-                context.stroke(hanger, with: .color(.gray), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            }
             for node in nodes {
                 guard let parentID = node.board.parentID,
                       let parent = nodes.first(where: { $0.id == parentID }) else { continue }
