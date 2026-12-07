@@ -79,12 +79,17 @@ struct BalancePuzzle: Identifiable {
             var childMass = 0
 
             if depth > 1 {
-                for position in [-4, 4] {
-                    let childSuspension = position < 0 ? 2 : -2
+                // Keep two stable vertical branches from the root. Each branch
+                // continues downward in its own lane instead of splitting again
+                // at every level (which caused exponential horizontal spread).
+                let positions = parentID == nil
+                    ? [-4, 4]
+                    : [parentPosition]
+                for position in positions {
                     childMass += addBranch(
                         parentID: id,
                         parentPosition: position,
-                        suspensionPosition: childSuspension,
+                        suspensionPosition: position,
                         depth: depth - 1,
                         nextNumber: &nextNumber
                     ).mass
