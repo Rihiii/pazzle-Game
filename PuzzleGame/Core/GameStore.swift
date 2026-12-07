@@ -182,7 +182,6 @@ struct BalancePuzzle: Identifiable {
             // Its reference tension is a fixed puzzle constraint, not a value
             // that is silently recalculated to make each beam pass by itself.
             let suspensionArm = board.suspensionPosition - board.supportPosition
-            let targetMoment = board.targetSuspensionTension * suspensionArm
             if suspensionArm < 0 { right += board.targetSuspensionTension * abs(suspensionArm) }
             else if suspensionArm > 0 { left += board.targetSuspensionTension * suspensionArm }
 
