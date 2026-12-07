@@ -220,7 +220,8 @@ private struct DraggableWeightMarker: View {
                     let steps = value.translation.width / unitWidth
                     let snapped = steps >= 0 ? floor(steps + 0.35) : ceil(steps - 0.35)
                     onDrop(weight.position + Int(snapped))
-                }
+                },
+            including: movable && isEnabled ? .all : .none
         )
         .zIndex(movable ? 20 : 0)
         .accessibilityLabel("\(weight.mass)キログラムのおもり")
@@ -440,8 +441,8 @@ private struct ConnectedBeamCanvas: View {
     }
 
     private func beamPoint(center: CGPoint, supportPosition: Int, pointPosition: Int, angle: Double) -> CGPoint {
-        // The fulcrum tip is the rotation pivot. Eyelets sit 6pt above it
-        // on the beam centerline, so both coordinates rotate together.
+        // The suspension eyelet is the rotation pivot. Eyelet coordinates
+        // rotate with the beam and remain the rope's exact endpoints.
         let pivot = CGPoint(
             x: center.x + CGFloat(supportPosition) * beamWidth / 8,
             y: center.y
@@ -491,8 +492,8 @@ private struct ConnectedBeamCanvas: View {
                 attachmentEyelet
                     .offset(x: CGFloat(board.suspensionPosition) * beamWidth / 8, y: -1)
 
-                // Fixed balancing loads are represented by the connected rope system.
-                // Only the single movable blue weight is drawn on the beam.
+                // Draw both fixed orange and movable blue weights. Every load
+                // included in the moment calculation is visible on the beam.
                 ForEach(board.weights) { weight in
                     DraggableWeightMarker(weight: weight, beamWidth: beamWidth, isEnabled: !store.solved) { newPosition in
                         store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
