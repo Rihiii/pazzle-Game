@@ -534,7 +534,6 @@ private struct ConnectedBeamCanvas: View {
             .padding(.top, 4)
         }
         .frame(width: beamWidth + 54, height: 142)
-        .offset(y: -8)
     }
 
     private var attachmentEyelet: some View {
