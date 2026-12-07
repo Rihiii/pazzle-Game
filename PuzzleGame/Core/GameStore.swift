@@ -272,9 +272,8 @@ final class GameStore: ObservableObject {
         let position = min(board.halfSpan - 1, max(-(board.halfSpan - 1), proposedPosition))
         guard boards[boardIndex].weights[weightIndex].position != position else { return }
 
-        // Rope eyelets and the triangular support are structural connection
+        // Rope eyelets and the suspension point are structural connection
         // points, never valid weight slots.
-        let board = boards[boardIndex]
         let ropeAttachmentPositions = children(of: board).map(\.parentPosition)
             + [board.suspensionPosition, board.supportPosition]
         guard !ropeAttachmentPositions.contains(position) else { return }
@@ -357,7 +356,9 @@ final class GameStore: ObservableObject {
             let board = boards[index]
             let halfLength = Double(board.halfSpan) * metresPerUnit
             let fullLength = halfLength * 2
-            var inertia = Double(board.beamMass) * fullLength * fullLength / 12.0
+            let pivotOffset = Double(board.suspensionPosition) * metresPerUnit
+            var inertia = Double(board.beamMass)
+                * (fullLength * fullLength / 12.0 + pivotOffset * pivotOffset)
 
             for weight in board.weights {
                 let arm = Double(weight.position - board.suspensionPosition) * metresPerUnit

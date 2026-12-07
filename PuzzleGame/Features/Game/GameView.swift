@@ -587,7 +587,7 @@ private struct ConnectedBeamCanvas: View {
             .rotationEffect(
                 .radians(board.beamAngle),
                 anchor: UnitPoint(
-                    x: 0.5 + CGFloat(board.suspensionPosition) * beamWidth / 8 / (beamWidth + 28),
+                    x: 0.5 + CGFloat(board.suspensionPosition) * unitWidth / (beamWidth + 28),
                     y: 0.5
                 )
             )
