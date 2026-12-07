@@ -40,6 +40,8 @@ struct BalanceBoard: Identifiable {
     let suspensionPosition: Int
     /// Uniform beam mass; its centre of mass is at position zero.
     let beamMass: Int
+    /// Half-span in attachment units; each beam has its own physical length.
+    let halfSpan: Int
     var weights: [BalanceWeight]
     var leftMoment: Int = 0
     var rightMoment: Int = 0
@@ -48,12 +50,11 @@ struct BalanceBoard: Identifiable {
     var transmittedTension: Double = 0
 
     var momentDifference: Int { rightMoment - leftMoment }
-    var isBalanced: Bool { momentDifference == 0 && transmittedTension > 0 }
-    /// Positive values rotate clockwise, lowering the right side.
-    var beamAngle: Double {
-        let denominator = Double(max(1, totalMass * 6))
-        let angle = atan(Double(momentDifference) / denominator) * 1.8
-        return min(0.32, max(-0.32, angle))
+    /// Integrated angular state. Positive angles lower the right side.
+    var beamAngle: Double = 0
+    var angularVelocity: Double = 0
+    var isBalanced: Bool {
+        momentDifference == 0 && abs(angularVelocity) < 0.025 && transmittedTension > 0
     }
 }
 
@@ -76,6 +77,8 @@ struct BalancePuzzle: Identifiable {
             let id = UUID()
             let number = nextNumber
             nextNumber += 1
+            let spanOptions = [3, 4, 5, 6, 4]
+            let halfSpan = spanOptions[(safeLevel + number * 2) % spanOptions.count]
             var childMass = 0
 
             if depth > 1 {
@@ -83,11 +86,11 @@ struct BalancePuzzle: Identifiable {
                 // continues downward in its own lane instead of splitting again
                 // at every level (which caused exponential horizontal spread).
                 let positions = parentID == nil
-                    ? [-4, 4]
+                    ? [-halfSpan, halfSpan]
                     : [suspensionPosition]
                 for position in positions {
                     let childSuspension = parentID == nil
-                        ? (position < 0 ? 2 : -2)
+                        ? (position < 0 ? min(2, halfSpan - 1) : -min(2, halfSpan - 1))
                         : position
                     childMass += addBranch(
                         parentID: id,
@@ -116,6 +119,7 @@ struct BalancePuzzle: Identifiable {
                 supportPosition: suspensionPosition,
                 suspensionPosition: suspensionPosition,
                 beamMass: beamMass,
+                halfSpan: halfSpan,
                 weights: weights,
                 totalMass: totalMass
             ))
@@ -241,8 +245,8 @@ final class GameStore: ObservableObject {
         guard !solved,
               let boardIndex = boards.firstIndex(where: { $0.id == boardID }),
               let trayIndex = availableWeights.firstIndex(of: mass) else { return }
-        let position = min(3, max(-3, proposedPosition))
         let board = boards[boardIndex]
+        let position = min(board.halfSpan - 1, max(-(board.halfSpan - 1), proposedPosition))
         let structuralPositions = children(of: board).map(\.parentPosition)
             + [board.suspensionPosition, board.supportPosition]
         guard !structuralPositions.contains(position),
@@ -264,7 +268,8 @@ final class GameStore: ObservableObject {
               let boardIndex = boards.firstIndex(where: { $0.id == boardID }),
               let weightIndex = boards[boardIndex].weights.firstIndex(where: { $0.id == weightID }),
               boards[boardIndex].weights[weightIndex].isMovable else { return }
-        let position = min(3, max(-3, proposedPosition))
+        let board = boards[boardIndex]
+        let position = min(board.halfSpan - 1, max(-(board.halfSpan - 1), proposedPosition))
         guard boards[boardIndex].weights[weightIndex].position != position else { return }
 
         // Rope eyelets and the triangular support are structural connection
@@ -327,6 +332,61 @@ final class GameStore: ObservableObject {
             // A vertical rope transmits the complete assembly weight in kgf.
             boards[index].transmittedTension = Double(value.mass)
         }
+    }
+
+    /// Integrates angular motion from gravity torque, rotational inertia and damping.
+    var physicsSettled: Bool {
+        boards.allSatisfy { board in
+            let restingAgainstStop = abs(board.beamAngle) >= 0.479
+                && Double(board.momentDifference) * board.beamAngle > 0
+            return abs(board.angularVelocity) < 0.003
+                && (board.momentDifference == 0 || restingAgainstStop)
+        }
+    }
+
+    func advancePhysics(deltaTime: TimeInterval) {
+        guard !solved else { return }
+        let dt = min(1.0 / 30.0, max(0, deltaTime))
+        guard dt > 0 else { return }
+        let gravity = 9.80665
+        let metresPerUnit = 0.12
+        let maximumAngle = 0.48
+        let damping = 2.4
+
+        for index in boards.indices {
+            let board = boards[index]
+            let halfLength = Double(board.halfSpan) * metresPerUnit
+            let fullLength = halfLength * 2
+            var inertia = Double(board.beamMass) * fullLength * fullLength / 12.0
+
+            for weight in board.weights {
+                let arm = Double(weight.position - board.suspensionPosition) * metresPerUnit
+                inertia += Double(weight.mass) * arm * arm
+            }
+            for child in children(of: board) {
+                let arm = Double(child.parentPosition - board.suspensionPosition) * metresPerUnit
+                inertia += Double(child.totalMass) * arm * arm
+            }
+
+            // Gravity is vertical; the effective horizontal moment arm changes with angle.
+            let torque = Double(board.momentDifference)
+                * gravity * metresPerUnit * cos(board.beamAngle)
+            let angularAcceleration = torque / max(inertia, 0.002)
+            var velocity = (board.angularVelocity + angularAcceleration * dt) * exp(-damping * dt)
+            var angle = board.beamAngle + velocity * dt
+
+            if angle > maximumAngle {
+                angle = maximumAngle
+                velocity = 0
+            } else if angle < -maximumAngle {
+                angle = -maximumAngle
+                velocity = 0
+            }
+            boards[index].angularVelocity = velocity
+            boards[index].beamAngle = angle
+        }
+
+        if isBalanced { completePuzzle() }
     }
 
     func showNextHint() { hintStep = min(3, hintStep + 1) }

@@ -235,10 +235,11 @@ private struct BeamNodeLayout: Identifiable {
 private struct DraggableWeightMarker: View {
     let weight: BalanceWeight
     let beamWidth: CGFloat
+    let halfSpan: Int
     let isEnabled: Bool
     let onDrop: (Int) -> Void
     @GestureState private var dragTranslation: CGFloat = 0
-    private var unitWidth: CGFloat { beamWidth / 8 }
+    private var unitWidth: CGFloat { beamWidth / CGFloat(halfSpan * 2) }
 
     var body: some View {
         let movable = weight.isMovable
@@ -287,10 +288,14 @@ private struct DraggableWeightMarker: View {
 private struct ConnectedBeamCanvas: View {
     @EnvironmentObject private var store: GameStore
     @State private var zoomScale: CGFloat = 1
-    private let beamWidth: CGFloat = 236
     private let rowSpacing: CGFloat = 194
 
+    private func beamWidth(for board: BalanceBoard) -> CGFloat {
+        CGFloat(board.halfSpan) * 29.5
+    }
+
     var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: store.physicsSettled || store.solved)) { timeline in
         GeometryReader { geo in
             let layout = makeLayouts()
             let scaledWidth = layout.width * zoomScale
@@ -340,6 +345,10 @@ private struct ConnectedBeamCanvas: View {
                 .padding(.horizontal, 4)
             }
         }
+        .onChange(of: timeline.date) { oldDate, newDate in
+            store.advancePhysics(deltaTime: newDate.timeIntervalSince(oldDate))
+        }
+        }
     }
 
     private func apparatusBackdrop(size: CGSize) -> some View {
@@ -372,7 +381,9 @@ private struct ConnectedBeamCanvas: View {
                     center: beamAxisCenter(root),
                     supportPosition: root.board.supportPosition,
                     pointPosition: root.board.suspensionPosition,
-                    angle: root.board.beamAngle
+                    angle: root.board.beamAngle,
+                    halfSpan: root.board.halfSpan,
+                    beamWidth: beamWidth(for: root.board)
                 )
                 var ceiling = Path()
                 ceiling.move(to: CGPoint(x: pivot.x - 88, y: 22))
@@ -392,13 +403,17 @@ private struct ConnectedBeamCanvas: View {
                     center: beamAxisCenter(parent),
                     supportPosition: parent.board.supportPosition,
                     pointPosition: node.board.parentPosition,
-                    angle: parent.board.beamAngle
+                    angle: parent.board.beamAngle,
+                    halfSpan: parent.board.halfSpan,
+                    beamWidth: beamWidth(for: parent.board)
                 )
                 let lowerEyelet = beamPoint(
                     center: beamAxisCenter(node),
                     supportPosition: node.board.supportPosition,
                     pointPosition: node.board.suspensionPosition,
-                    angle: node.board.beamAngle
+                    angle: node.board.beamAngle,
+                    halfSpan: node.board.halfSpan,
+                    beamWidth: beamWidth(for: node.board)
                 )
                 drawTautCord(from: upperEyelet, to: lowerEyelet, in: &context)
             }
@@ -445,13 +460,15 @@ private struct ConnectedBeamCanvas: View {
                     center: axisCenter,
                     supportPosition: board.supportPosition,
                     pointPosition: child.parentPosition,
-                    angle: board.beamAngle
+                    angle: board.beamAngle,
+                    halfSpan: board.halfSpan,
+                    beamWidth: beamWidth(for: board)
                 )
-                // A stationary ideal cord carries tension vertically and
-                // keeps its exact length while the child follows the eyelet.
+                // An ideal inextensible cord keeps its length while the child follows
+                // the actual rotated attachment point.
                 let childPivot = CGPoint(x: parentEyelet.x, y: parentEyelet.y + ropeLength)
                 let childAxis = CGPoint(
-                    x: childPivot.x - CGFloat(child.suspensionPosition) * beamWidth / 8,
+                    x: childPivot.x - CGFloat(child.suspensionPosition) * beamWidth(for: child) / CGFloat(child.halfSpan * 2),
                     y: childPivot.y
                 )
                 place(child, depth: depth + 1, axisCenter: childAxis)
@@ -459,7 +476,7 @@ private struct ConnectedBeamCanvas: View {
         }
 
         let rootAxisCenter = CGPoint(
-            x: rootAxis.x - CGFloat(root.suspensionPosition) * beamWidth / 8,
+            x: rootAxis.x - CGFloat(root.suspensionPosition) * beamWidth(for: root) / CGFloat(root.halfSpan * 2),
             y: rootAxis.y
         )
         place(root, depth: 0, axisCenter: rootAxisCenter)
@@ -487,14 +504,22 @@ private struct ConnectedBeamCanvas: View {
         CGPoint(x: node.center.x, y: node.center.y + 8)
     }
 
-    private func beamPoint(center: CGPoint, supportPosition: Int, pointPosition: Int, angle: Double) -> CGPoint {
+    private func beamPoint(
+        center: CGPoint,
+        supportPosition: Int,
+        pointPosition: Int,
+        angle: Double,
+        halfSpan: Int,
+        beamWidth: CGFloat
+    ) -> CGPoint {
         // The suspension eyelet is the rotation pivot. Eyelet coordinates
         // rotate with the beam and remain the rope's exact endpoints.
+        let unit = beamWidth / CGFloat(halfSpan * 2)
         let pivot = CGPoint(
-            x: center.x + CGFloat(supportPosition) * beamWidth / 8,
+            x: center.x + CGFloat(supportPosition) * unit,
             y: center.y
         )
-        let arm = CGFloat(pointPosition - supportPosition) * beamWidth / 8
+        let arm = CGFloat(pointPosition - supportPosition) * unit
         let localY: CGFloat = -1
         let radians = CGFloat(angle)
         return CGPoint(
@@ -505,6 +530,8 @@ private struct ConnectedBeamCanvas: View {
 
     private func beamNode(_ node: BeamNodeLayout) -> some View {
         let board = node.board
+        let beamWidth = beamWidth(for: board)
+        let unitWidth = beamWidth / CGFloat(board.halfSpan * 2)
         return VStack(spacing: 0) {
             HStack(spacing: 7) {
                 Text("BALANCE \(board.number)")
@@ -534,15 +561,15 @@ private struct ConnectedBeamCanvas: View {
 
                 ForEach(store.children(of: board)) { child in
                     attachmentEyelet
-                        .offset(x: CGFloat(child.parentPosition) * beamWidth / 8, y: -1)
+                        .offset(x: CGFloat(child.parentPosition) * unitWidth, y: -1)
                 }
                 attachmentEyelet
-                    .offset(x: CGFloat(board.suspensionPosition) * beamWidth / 8, y: -1)
+                    .offset(x: CGFloat(board.suspensionPosition) * unitWidth, y: -1)
 
                 // Draw both fixed orange and movable blue weights. Every load
                 // included in the moment calculation is visible on the beam.
                 ForEach(board.weights) { weight in
-                    DraggableWeightMarker(weight: weight, beamWidth: beamWidth, isEnabled: !store.solved) { newPosition in
+                    DraggableWeightMarker(weight: weight, beamWidth: beamWidth, halfSpan: board.halfSpan, isEnabled: !store.solved) { newPosition in
                         store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
                     }
                 }
@@ -550,9 +577,9 @@ private struct ConnectedBeamCanvas: View {
             .frame(width: beamWidth + 28, height: 64)
             .dropDestination(for: String.self) { items, location in
                 guard let rawMass = items.first, let mass = Int(rawMass) else { return false }
-                let unit = beamWidth / 8
+                let unit = beamWidth / CGFloat(board.halfSpan * 2)
                 let rawPosition = (location.x - (beamWidth + 28) / 2) / unit
-                let position = min(3, max(-3, Int(rawPosition.rounded())))
+                let position = min(board.halfSpan - 1, max(-(board.halfSpan - 1), Int(rawPosition.rounded())))
                 store.placeWeight(boardID: board.id, mass: mass, at: position)
                 return true
             }
@@ -564,7 +591,7 @@ private struct ConnectedBeamCanvas: View {
                     y: 0.5
                 )
             )
-            .animation(.spring(response: 0.42, dampingFraction: 0.76), value: board.momentDifference)
+            .animation(.linear(duration: 1.0 / 60.0), value: board.beamAngle)
 
             // Suspended beams have no floor stand; the rope eyelet is the rotation pivot.
             Color.clear.frame(height: 4)
