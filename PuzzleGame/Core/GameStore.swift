@@ -34,7 +34,7 @@ struct BalanceBoard: Identifiable {
     let parentID: UUID?
     /// The cord is attached to the parent beam at this signed position.
     let parentPosition: Int
-    /// The triangular fulcrum position on this beam (-4...4).
+    /// The beam's suspension pivot position.
     let supportPosition: Int
     /// Rope eyelet position on this beam.
     let suspensionPosition: Int
@@ -82,16 +82,15 @@ struct BalancePuzzle: Identifiable {
             var childMass = 0
 
             if depth > 1 {
-                // Keep two stable vertical branches from the root. Each branch
-                // continues downward in its own lane instead of splitting again
-                // at every level (which caused exponential horizontal spread).
+                // The root branches to both ends. Deeper beams continue from
+                // alternating ends, never from the suspension pivot itself.
                 let positions = parentID == nil
                     ? [-halfSpan, halfSpan]
-                    : [suspensionPosition]
+                    : [number.isMultiple(of: 2) ? -halfSpan : halfSpan]
                 for position in positions {
-                    let childSuspension = parentID == nil
-                        ? (position < 0 ? min(2, halfSpan - 1) : -min(2, halfSpan - 1))
-                        : position
+                    let childSuspension = position < 0
+                        ? min(2, halfSpan - 1)
+                        : -min(2, halfSpan - 1)
                     childMass += addBranch(
                         parentID: id,
                         parentPosition: position,
@@ -102,13 +101,22 @@ struct BalancePuzzle: Identifiable {
                 }
             }
 
-            // The root carries only the two rope-connected lower beams.
-            // Each lower beam has exactly one movable load on one side;
-            // the beam's own uniform mass supplies its physical centre of mass.
+            // Each beam has one visible fixed load. The player balances it
+            // with blue movable loads on the opposite side of the suspension pivot.
             let beamMass = scale + (number % 2)
-            // No weight is pre-installed. Every movable weight must be taken
-            // from the bottom tray and placed by the player.
-            let weights: [BalanceWeight] = []
+            let fixedPosition: Int
+            if parentID == nil {
+                fixedPosition = 1
+            } else if let outgoingPosition = (depth > 1
+                ? (number.isMultiple(of: 2) ? -halfSpan : halfSpan)
+                : nil) {
+                fixedPosition = outgoingPosition < 0 ? -halfSpan + 1 : halfSpan - 1
+            } else {
+                fixedPosition = suspensionPosition > 0 ? -halfSpan + 1 : halfSpan - 1
+            }
+            let weights: [BalanceWeight] = [
+                BalanceWeight(mass: 1 + (number % 2), position: fixedPosition, isMovable: false)
+            ]
             let totalMass = beamMass + weights.reduce(0) { $0 + $1.mass } + childMass
 
             boards.append(BalanceBoard(
@@ -249,6 +257,12 @@ final class GameStore: ObservableObject {
         let position = min(board.halfSpan - 1, max(-(board.halfSpan - 1), proposedPosition))
         let structuralPositions = children(of: board).map(\.parentPosition)
             + [board.suspensionPosition, board.supportPosition]
+        let fixedWeight = board.weights.first(where: { !$0.isMovable })
+        if let fixedWeight {
+            let fixedSide = fixedWeight.position - board.suspensionPosition
+            let proposedSide = position - board.suspensionPosition
+            guard fixedSide * proposedSide < 0 else { return }
+        }
         guard !structuralPositions.contains(position),
               !board.weights.contains(where: { $0.position == position }) else { return }
 
@@ -276,6 +290,11 @@ final class GameStore: ObservableObject {
         // points, never valid weight slots.
         let ropeAttachmentPositions = children(of: board).map(\.parentPosition)
             + [board.suspensionPosition, board.supportPosition]
+        if let fixedWeight = board.weights.first(where: { !$0.isMovable }) {
+            let fixedSide = fixedWeight.position - board.suspensionPosition
+            let proposedSide = position - board.suspensionPosition
+            guard fixedSide * proposedSide < 0 else { return }
+        }
         guard !ropeAttachmentPositions.contains(position) else { return }
 
         let occupied = board.weights.contains {
