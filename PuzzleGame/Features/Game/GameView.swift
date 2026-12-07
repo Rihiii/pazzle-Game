@@ -414,9 +414,19 @@ private struct ConnectedBeamCanvas: View {
     }
 
     private func beamPoint(center: CGPoint, supportPosition: Int, pointPosition: Int, angle: Double) -> CGPoint {
-        let pivot = CGPoint(x: center.x + CGFloat(supportPosition) * beamWidth / 8, y: center.y + 12)
+        // The fulcrum tip is the rotation pivot. Eyelets sit 6pt above it
+        // on the beam centerline, so both coordinates rotate together.
+        let pivot = CGPoint(
+            x: center.x + CGFloat(supportPosition) * beamWidth / 8,
+            y: center.y
+        )
         let arm = CGFloat(pointPosition - supportPosition) * beamWidth / 8
-        return CGPoint(x: pivot.x + arm * CGFloat(cos(angle)), y: pivot.y + arm * CGFloat(sin(angle)))
+        let localY: CGFloat = -6
+        let radians = CGFloat(angle)
+        return CGPoint(
+            x: pivot.x + arm * cos(radians) - localY * sin(radians),
+            y: pivot.y + arm * sin(radians) + localY * cos(radians)
+        )
     }
 
     private func beamNode(_ node: BeamNodeLayout) -> some View {
@@ -462,7 +472,15 @@ private struct ConnectedBeamCanvas: View {
                 }
             }
             .frame(width: beamWidth + 28, height: 64)
-            .rotationEffect(.radians(board.beamAngle), anchor: UnitPoint(x: 0.5 + CGFloat(board.supportPosition) * beamWidth / 8 / (beamWidth + 28), y: 0.5))
+            // Rotate around the actual contact point: the triangle tip
+            // touches the underside of the beam at this exact location.
+            .rotationEffect(
+                .radians(board.beamAngle),
+                anchor: UnitPoint(
+                    x: 0.5 + CGFloat(board.supportPosition) * beamWidth / 8 / (beamWidth + 28),
+                    y: 0.59375
+                )
+            )
             .animation(.spring(response: 0.42, dampingFraction: 0.76), value: board.momentDifference)
 
             // Each balance keeps its own fulcrum. The connecting cord is tied to
@@ -485,7 +503,9 @@ private struct ConnectedBeamCanvas: View {
                 }
                 Circle().fill(Color(white: 0.24)).frame(width: 9, height: 9).offset(y: 1)
             }
-            .offset(x: CGFloat(board.supportPosition) * beamWidth / 8, y: -1)
+            // Lift the triangular fulcrum until its tip physically
+            // contacts the beam underside; no visible floating gap.
+            .offset(x: CGFloat(board.supportPosition) * beamWidth / 8, y: -26)
             .frame(height: 28)
 
             HStack(spacing: 13) {
