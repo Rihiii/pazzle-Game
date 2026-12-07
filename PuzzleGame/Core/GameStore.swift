@@ -339,6 +339,7 @@ final class GameStore: ObservableObject {
         level = 1
         puzzle = BalancePuzzle.make(level: 1)
         boards = puzzle.initialBoards
+        availableWeights = Self.makeWeightTray(boardCount: puzzle.initialBoards.count)
         attempts = 0
         solved = false
         hintStep = 0
