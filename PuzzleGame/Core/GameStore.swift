@@ -235,7 +235,7 @@ final class GameStore: ObservableObject {
               let trayIndex = availableWeights.firstIndex(of: mass) else { return }
         let position = min(3, max(-3, proposedPosition))
         let board = boards[boardIndex]
-        let structuralPositions = children(of: board).map(\\.parentPosition)
+        let structuralPositions = children(of: board).map(\.parentPosition)
             + [board.suspensionPosition, board.supportPosition]
         guard !structuralPositions.contains(position),
               !board.weights.contains(where: { $0.position == position }) else { return }
