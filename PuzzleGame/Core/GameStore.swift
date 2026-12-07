@@ -111,13 +111,38 @@ struct BalancePuzzle: Identifiable {
                 let totalChildMass = childMasses.reduce(0, +)
                 // Keep the two upper beam ends free for rope eyelets.
                 // Unequal branch masses make the root beam require its own adjustment.
+                let leftChildMass = childIDs.first.flatMap { childID in
+                    boards.first(where: { $0.id == childID })?.totalMass
+                } ?? 0
+                let rightChildMass = childIDs.dropFirst().first.flatMap { childID in
+                    boards.first(where: { $0.id == childID })?.totalMass
+                } ?? 0
                 let fixedPosition = -3
-                let fixedMass = parentID == nil
-                    ? 2
-                    : (depth > 1
-                        ? (parentPosition < 0 ? 3 : 4)
-                        : (parentPosition < 0 ? 1 : 2))
-                let movableStart = parentID == nil ? 3 : 2
+                let fixedMass: Int
+                let targetMovablePosition: Int
+
+                if parentID == nil {
+                    // The root's counterweight is derived from both end loads.
+                    // This keeps the two-ended top beam solvable at every depth.
+                    let loadDifference = (rightChildMass - leftChildMass) * 4
+                    fixedMass = max(1, (loadDifference + 3) / 3)
+                    targetMovablePosition = min(3, max(1, fixedMass * 3 - loadDifference))
+                } else if depth > 1 {
+                    // Child beams are supported at -1 while their two child
+                    // ropes attach at -4 and +4 (lever arms 3 and 5).
+                    let loadDifference = rightChildMass * 5 - leftChildMass * 3
+                    targetMovablePosition = loadDifference.isMultiple(of: 2)
+                        ? (parentPosition < 0 ? 1 : 3)
+                        : 2
+                    fixedMass = max(1, (loadDifference + targetMovablePosition + 1) / 2)
+                } else {
+                    targetMovablePosition = parentPosition < 0 ? 1 : 3
+                    fixedMass = parentPosition < 0 ? 1 : 2
+                }
+
+                // Start one slot away from the equilibrium solution so every
+                // connected beam requires an adjustment.
+                let movableStart = targetMovablePosition == 2 ? 3 : 2
                 let weights = [
                     BalanceWeight(mass: fixedMass, position: fixedPosition, isMovable: false),
                     BalanceWeight(mass: 1, position: movableStart, isMovable: true)
