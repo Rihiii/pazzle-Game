@@ -295,7 +295,7 @@ private struct ConnectedBeamCanvas: View {
                 .padding(.horizontal, 4)
             }
         }
-        .onChange(of: store.boards.map(\\.momentDifference)) { _, _ in
+        .onChange(of: store.boards.map(\.momentDifference)) { _, _ in
             // A new drag impulse restarts the rope's damped oscillation.
             ropeMotionStart = Date.timeIntervalSinceReferenceDate
         }
