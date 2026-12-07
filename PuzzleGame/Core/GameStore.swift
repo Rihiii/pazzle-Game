@@ -61,7 +61,7 @@ struct BalancePuzzle: Identifiable {
 
     static func make(level: Int) -> BalancePuzzle {
         let safeLevel = max(1, level)
-        let topology: BalanceTopology = safeLevel.isMultiple(of: 2) ? .branching : .chain
+        let topology: BalanceTopology = .branching
         var boards: [BalanceBoard] = []
 
         func addChain(parentID: UUID?, parentPosition: Int, supportPosition: Int, depth: Int, nextNumber: inout Int) -> (id: UUID, mass: Int) {
@@ -109,12 +109,22 @@ struct BalancePuzzle: Identifiable {
                 }
                 let childMasses = childIDs.compactMap { childID in boards.first(where: { $0.id == childID })?.totalMass }
                 let totalChildMass = childMasses.reduce(0, +)
-                let fixedPosition = supportPosition == 0 ? -3 : -4
+                // Keep the two upper beam ends free for rope eyelets.
+                // Unequal branch masses make the root beam require its own adjustment.
+                let fixedPosition = -3
+                let fixedMass = parentID == nil
+                    ? 2
+                    : (depth > 1
+                        ? (parentPosition < 0 ? 3 : 4)
+                        : (parentPosition < 0 ? 1 : 2))
+                let movableStart = parentID == nil ? 3 : 2
                 let weights = [
-                    BalanceWeight(mass: 1, position: fixedPosition, isMovable: false),
-                    BalanceWeight(mass: 1, position: 4, isMovable: true)
+                    BalanceWeight(mass: fixedMass, position: fixedPosition, isMovable: false),
+                    BalanceWeight(mass: 1, position: movableStart, isMovable: true)
                 ]
-                let suspensionPosition = supportPosition
+                // The ceiling/parent rope eyelet is deliberately separate from
+                // the triangular fulcrum; the root is hung off-centre.
+                let suspensionPosition = parentID == nil ? -2 : 0
                 var board = BalanceBoard(id: id, number: currentNumber, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, suspensionPosition: suspensionPosition, weights: weights)
                 board.totalMass = weights.reduce(0) { $0 + $1.mass } + totalChildMass
                 boards.append(board)
@@ -214,7 +224,15 @@ final class GameStore: ObservableObject {
               boards[boardIndex].weights[weightIndex].isMovable else { return }
         let position = min(4, max(1, proposedPosition))
         guard boards[boardIndex].weights[weightIndex].position != position else { return }
-        let occupied = boards[boardIndex].weights.contains {
+
+        // Rope eyelets and the triangular support are structural connection
+        // points, never valid weight slots.
+        let board = boards[boardIndex]
+        let ropeAttachmentPositions = children(of: board).map(\.parentPosition)
+            + [board.suspensionPosition, board.supportPosition]
+        guard !ropeAttachmentPositions.contains(position) else { return }
+
+        let occupied = board.weights.contains {
             $0.id != weightID && $0.position == position
         }
         guard !occupied else { return }
