@@ -266,8 +266,8 @@ private struct ConnectedBeamCanvas: View {
                 .clipShape(RoundedRectangle(cornerRadius: 24))
 
                 HStack(spacing: 12) {
-                    Label("固定", systemImage: "lock.fill").foregroundStyle(.orange)
-                    Label("ドラッグ", systemImage: "arrow.left.and.right").foregroundStyle(.blue)
+                    Label("糸の接続点", systemImage: "link").foregroundStyle(.orange)
+                    Label("移動できるおもり", systemImage: "arrow.left.and.right").foregroundStyle(.blue)
                     Spacer(minLength: 4)
                     Button { zoomScale = max(0.6, zoomScale - 0.1) } label: {
                         Image(systemName: "minus.magnifyingglass").frame(width: 32, height: 30)
@@ -422,7 +422,7 @@ private struct ConnectedBeamCanvas: View {
         let maxDepth = result.map(\.depth).max() ?? 0
         return (
             result,
-            max(380, maxX - minX),
+            max(380, maxX - minX + 380),
             max(330, 230 + CGFloat(maxDepth) * ropeLength)
         )
     }
@@ -503,8 +503,7 @@ private struct ConnectedBeamCanvas: View {
             )
             .animation(.spring(response: 0.42, dampingFraction: 0.76), value: board.momentDifference)
 
-            // Suspended beams have no triangular stand or floor fulcrum.
-            // The rope eyelet is the visible suspension point.
+            // Suspended beams have no floor stand; the rope eyelet is the rotation pivot.
             Color.clear.frame(height: 4)
 
             HStack(spacing: 9) {
