@@ -95,7 +95,10 @@ struct BalancePuzzle: Identifiable {
             // Each lower beam has exactly one movable load on one side;
             // the beam's own uniform mass supplies its physical centre of mass.
             let beamMass = scale
-            let initialMovablePosition = suspensionPosition > 0 ? 3 : -3
+            // Start each lower beam deliberately out of balance: place its single movable load
+            // on the far side of the suspension pivot. The near-side slot remains
+            // available so the player can restore equilibrium by dragging the load.
+            let initialMovablePosition = suspensionPosition > 0 ? -3 : 3
             let weights: [BalanceWeight] = parentID == nil
                 ? []
                 : [BalanceWeight(mass: 2 * scale, position: initialMovablePosition, isMovable: true)]
