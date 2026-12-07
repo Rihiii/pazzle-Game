@@ -84,12 +84,15 @@ struct BalancePuzzle: Identifiable {
                 // at every level (which caused exponential horizontal spread).
                 let positions = parentID == nil
                     ? [-4, 4]
-                    : [parentPosition]
+                    : [suspensionPosition]
                 for position in positions {
+                    let childSuspension = parentID == nil
+                        ? (position < 0 ? 2 : -2)
+                        : position
                     childMass += addBranch(
                         parentID: id,
                         parentPosition: position,
-                        suspensionPosition: position,
+                        suspensionPosition: childSuspension,
                         depth: depth - 1,
                         nextNumber: &nextNumber
                     ).mass
