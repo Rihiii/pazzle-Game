@@ -42,9 +42,14 @@ struct BalanceBoard: Identifiable {
     var leftMoment: Int = 0
     var rightMoment: Int = 0
     var totalMass: Int = 0
+    /// Fixed reference tension for the rope suspending this beam.
+    /// The root uses its ceiling rope; all other beams use their parent rope.
+    var targetSuspensionTension: Int = 1
+    /// Actual tension transmitted upward through this beam's suspension rope.
+    var transmittedTension: Double = 0
 
     var momentDifference: Int { rightMoment - leftMoment }
-    var isBalanced: Bool { momentDifference == 0 }
+    var isBalanced: Bool { momentDifference == 0 && transmittedTension > 0 }
     /// Positive values rotate clockwise, lowering the right side.
     var beamAngle: Double {
         let denominator = Double(max(1, totalMass * 4))
@@ -111,46 +116,28 @@ struct BalancePuzzle: Identifiable {
                 let totalChildMass = childMasses.reduce(0, +)
                 // Keep the two upper beam ends free for rope eyelets.
                 // Unequal branch masses make the root beam require its own adjustment.
-                let leftChildMass = childIDs.first.flatMap { childID in
-                    boards.first(where: { $0.id == childID })?.totalMass
-                } ?? 0
-                let rightChildMass = childIDs.dropFirst().first.flatMap { childID in
-                    boards.first(where: { $0.id == childID })?.totalMass
-                } ?? 0
-                let fixedPosition = -3
-                let fixedMass: Int
-                let targetMovablePosition: Int
-
-                if parentID == nil {
-                    // The root's counterweight is derived from both end loads.
-                    // This keeps the two-ended top beam solvable at every depth.
-                    let loadDifference = (rightChildMass - leftChildMass) * 4
-                    fixedMass = max(1, (loadDifference + 3) / 3)
-                    targetMovablePosition = min(3, max(1, fixedMass * 3 - loadDifference))
-                } else if depth > 1 {
-                    // Child beams are supported at -1 while their two child
-                    // ropes attach at -4 and +4 (lever arms 3 and 5).
-                    let loadDifference = rightChildMass * 5 - leftChildMass * 3
-                    targetMovablePosition = loadDifference.isMultiple(of: 2)
-                        ? (parentPosition < 0 ? 1 : 3)
-                        : 2
-                    fixedMass = max(1, (loadDifference + targetMovablePosition + 1) / 2)
-                } else {
-                    targetMovablePosition = parentPosition < 0 ? 1 : 3
-                    fixedMass = parentPosition < 0 ? 1 : 2
-                }
-
-                // Start one slot away from the equilibrium solution so every
-                // connected beam requires an adjustment.
-                let movableStart = targetMovablePosition == 2 ? 3 : 2
+                // A solved reference layout uses movable weights at slot 2.
+                // The fixed masses and reference rope tensions make the load
+                // transmitted by each child depend on its current torque, so
+                // moving a lower weight changes the balance of every ancestor.
+                let fixedMass = depth > 1 ? 2 : 1
                 let weights = [
-                    BalanceWeight(mass: fixedMass, position: fixedPosition, isMovable: false),
-                    BalanceWeight(mass: 1, position: movableStart, isMovable: true)
+                    BalanceWeight(mass: fixedMass, position: -3, isMovable: false),
+                    BalanceWeight(mass: 1, position: 3, isMovable: true)
                 ]
-                // The ceiling/parent rope eyelet is deliberately separate from
-                // the triangular fulcrum; the root is hung off-centre.
+                // The root hangs from the ceiling at an off-centre eyelet.
+                // Child beams hang from their parent at their own eyelet.
                 let suspensionPosition = parentID == nil ? -2 : 0
-                var board = BalanceBoard(id: id, number: currentNumber, parentID: parentID, parentPosition: parentPosition, supportPosition: supportPosition, suspensionPosition: suspensionPosition, weights: weights)
+                var board = BalanceBoard(
+                    id: id,
+                    number: currentNumber,
+                    parentID: parentID,
+                    parentPosition: parentPosition,
+                    supportPosition: supportPosition,
+                    suspensionPosition: suspensionPosition,
+                    weights: weights,
+                    targetSuspensionTension: parentID == nil ? 2 : 1
+                )
                 board.totalMass = weights.reduce(0) { $0 + $1.mass } + totalChildMass
                 boards.append(board)
                 return id
@@ -159,34 +146,59 @@ struct BalancePuzzle: Identifiable {
             _ = addBranch(parentID: nil, parentPosition: 0, supportPosition: 0, depth: depth, number: &number)
         }
 
-        // Rebuild the derived load and torque values from the leaves upward.
-        var calculated: [UUID: (mass: Int, left: Int, right: Int)] = [:]
-        func calculate(_ id: UUID) -> (mass: Int, left: Int, right: Int) {
+        // Solve the connected rope loads from the leaves upward.
+        // Each child transmits the tension required by its own beam torque,
+        // not its total mass. That tension changes the parent's torque.
+        var calculated: [UUID: (mass: Int, left: Int, right: Int, tension: Double)] = [:]
+        func calculate(_ id: UUID) -> (mass: Int, left: Int, right: Int, tension: Double) {
             if let cached = calculated[id] { return cached }
-            guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0) }
+            guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0, 0) }
+
             var mass = board.weights.reduce(0) { $0 + $1.mass }
-            var left = board.weights.filter { $0.position < board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
-            var right = board.weights.filter { $0.position > board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+            var left = board.weights
+                .filter { $0.position < board.supportPosition }
+                .reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+            var right = board.weights
+                .filter { $0.position > board.supportPosition }
+                .reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+
+            var downwardMoment = board.weights.reduce(0) {
+                $0 + $1.mass * ($1.position - board.supportPosition)
+            }
+
             for child in boards.filter({ $0.parentID == id }) {
                 let load = calculate(child.id)
                 mass += load.mass
+                // A hanging rope pulls down on this beam with the child's
+                // transmitted tension at the actual beam-to-beam eyelet.
+                let tension = Int(load.tension.rounded())
                 let arm = child.parentPosition - board.supportPosition
-                if arm < 0 {
-                    left += load.mass * abs(arm)
-                } else if arm > 0 {
-                    right += load.mass * arm
-                }
+                downwardMoment += tension * arm
+                if arm < 0 { left += tension * abs(arm) }
+                else if arm > 0 { right += tension * arm }
             }
-            let result = (mass, left, right)
+
+            // The parent/ceiling rope pulls upward at the suspension eyelet.
+            // Its reference tension is a fixed puzzle constraint, not a value
+            // that is silently recalculated to make each beam pass by itself.
+            let suspensionArm = board.suspensionPosition - board.supportPosition
+            let targetMoment = board.targetSuspensionTension * suspensionArm
+            if suspensionArm < 0 { right += board.targetSuspensionTension * abs(suspensionArm) }
+            else if suspensionArm > 0 { left += board.targetSuspensionTension * suspensionArm }
+
+            let tension = suspensionArm == 0 ? 0 : Double(downwardMoment) / Double(suspensionArm)
+            let result = (mass, left, right, tension)
             calculated[id] = result
             return result
         }
+
         for board in boards {
             let value = calculate(board.id)
             if let index = boards.firstIndex(where: { $0.id == board.id }) {
                 boards[index].totalMass = value.mass
                 boards[index].leftMoment = value.left
                 boards[index].rightMoment = value.right
+                boards[index].transmittedTension = value.tension
             }
         }
         return BalancePuzzle(id: UUID(), level: safeLevel, topology: topology, initialBoards: boards.sorted { $0.number < $1.number })
@@ -270,29 +282,48 @@ final class GameStore: ObservableObject {
     }
 
     private func recalculateLoads() {
-        var cache: [UUID: (mass: Int, left: Int, right: Int)] = [:]
-        func calculate(_ id: UUID) -> (mass: Int, left: Int, right: Int) {
+        var cache: [UUID: (mass: Int, left: Int, right: Int, tension: Double)] = [:]
+        func calculate(_ id: UUID) -> (mass: Int, left: Int, right: Int, tension: Double) {
             if let value = cache[id] { return value }
-            guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0) }
+            guard let board = boards.first(where: { $0.id == id }) else { return (0, 0, 0, 0) }
+
             var mass = board.weights.reduce(0) { $0 + $1.mass }
-            var left = board.weights.filter { $0.position < board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
-            var right = board.weights.filter { $0.position > board.supportPosition }.reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+            var left = board.weights
+                .filter { $0.position < board.supportPosition }
+                .reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+            var right = board.weights
+                .filter { $0.position > board.supportPosition }
+                .reduce(0) { $0 + $1.mass * abs($1.position - board.supportPosition) }
+            var downwardMoment = board.weights.reduce(0) {
+                $0 + $1.mass * ($1.position - board.supportPosition)
+            }
+
             for child in boards.filter({ $0.parentID == id }) {
                 let load = calculate(child.id)
                 mass += load.mass
+                let tension = Int(load.tension.rounded())
                 let arm = child.parentPosition - board.supportPosition
-                if arm < 0 { left += load.mass * abs(arm) }
-                else if arm > 0 { right += load.mass * arm }
+                downwardMoment += tension * arm
+                if arm < 0 { left += tension * abs(arm) }
+                else if arm > 0 { right += tension * arm }
             }
-            let value = (mass, left, right)
+
+            let suspensionArm = board.suspensionPosition - board.supportPosition
+            if suspensionArm < 0 { right += board.targetSuspensionTension * abs(suspensionArm) }
+            else if suspensionArm > 0 { left += board.targetSuspensionTension * suspensionArm }
+
+            let tension = suspensionArm == 0 ? 0 : Double(downwardMoment) / Double(suspensionArm)
+            let value = (mass, left, right, tension)
             cache[id] = value
             return value
         }
+
         for index in boards.indices {
             let value = calculate(boards[index].id)
             boards[index].totalMass = value.mass
             boards[index].leftMoment = value.left
             boards[index].rightMoment = value.right
+            boards[index].transmittedTension = value.tension
         }
     }
 
