@@ -185,7 +185,10 @@ struct BalancePuzzle: Identifiable {
             if suspensionArm < 0 { right += board.targetSuspensionTension * abs(suspensionArm) }
             else if suspensionArm > 0 { left += board.targetSuspensionTension * suspensionArm }
 
-            let tension = suspensionArm == 0 ? 0 : Double(downwardMoment) / Double(suspensionArm)
+            // A rope can pull but cannot push. A negative calculated
+            // value means it has gone slack, so it transmits zero force.
+            let requiredTension = suspensionArm == 0 ? 0 : Double(downwardMoment) / Double(suspensionArm)
+            let tension = max(0, requiredTension)
             let result = (mass, left, right, tension)
             calculated[id] = result
             return result
@@ -311,7 +314,10 @@ final class GameStore: ObservableObject {
             if suspensionArm < 0 { right += board.targetSuspensionTension * abs(suspensionArm) }
             else if suspensionArm > 0 { left += board.targetSuspensionTension * suspensionArm }
 
-            let tension = suspensionArm == 0 ? 0 : Double(downwardMoment) / Double(suspensionArm)
+            // A rope can pull but cannot push. A negative calculated
+            // value means it has gone slack, so it transmits zero force.
+            let requiredTension = suspensionArm == 0 ? 0 : Double(downwardMoment) / Double(suspensionArm)
+            let tension = max(0, requiredTension)
             let value = (mass, left, right, tension)
             cache[id] = value
             return value
