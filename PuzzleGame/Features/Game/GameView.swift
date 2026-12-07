@@ -326,7 +326,7 @@ private struct ConnectedBeamCanvas: View {
             // off-centre eyelet. This is not the triangular fulcrum.
             if let root = nodes.first(where: { $0.board.parentID == nil }) {
                 let anchor = beamPoint(
-                    center: root.center,
+                    center: beamAxisCenter(root),
                     supportPosition: root.board.supportPosition,
                     pointPosition: root.board.suspensionPosition,
                     angle: root.board.beamAngle
@@ -359,13 +359,13 @@ private struct ConnectedBeamCanvas: View {
                 guard let parentID = node.board.parentID,
                       let parent = nodes.first(where: { $0.id == parentID }) else { continue }
                 let start = beamPoint(
-                    center: parent.center,
+                    center: beamAxisCenter(parent),
                     supportPosition: parent.board.supportPosition,
                     pointPosition: node.board.parentPosition,
                     angle: parent.board.beamAngle
                 )
                 let end = beamPoint(
-                    center: node.center,
+                    center: beamAxisCenter(node),
                     supportPosition: node.board.supportPosition,
                     pointPosition: node.board.suspensionPosition,
                     angle: node.board.beamAngle
@@ -434,6 +434,11 @@ private struct ConnectedBeamCanvas: View {
         return (result, max(380, maxX - minX + 380), max(330, 230 + CGFloat(maxDepth) * rowSpacing))
     }
 
+    private func beamAxisCenter(_ node: BeamNodeLayout) -> CGPoint {
+        // Compensate for the outer VStack so the calculated axis matches the visible beam.
+        CGPoint(x: node.center.x, y: node.center.y + 8)
+    }
+
     private func beamPoint(center: CGPoint, supportPosition: Int, pointPosition: Int, angle: Double) -> CGPoint {
         // The fulcrum tip is the rotation pivot. Eyelets sit 6pt above it
         // on the beam centerline, so both coordinates rotate together.
@@ -442,7 +447,7 @@ private struct ConnectedBeamCanvas: View {
             y: center.y
         )
         let arm = CGFloat(pointPosition - supportPosition) * beamWidth / 8
-        let localY: CGFloat = -6
+        let localY: CGFloat = -1
         let radians = CGFloat(angle)
         return CGPoint(
             x: pivot.x + arm * cos(radians) - localY * sin(radians),
@@ -488,7 +493,7 @@ private struct ConnectedBeamCanvas: View {
 
                 // Fixed balancing loads are represented by the connected rope system.
                 // Only the single movable blue weight is drawn on the beam.
-                ForEach(board.weights.filter(\.isMovable)) { weight in
+                ForEach(board.weights) { weight in
                     DraggableWeightMarker(weight: weight, beamWidth: beamWidth, isEnabled: !store.solved) { newPosition in
                         store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
                     }
@@ -512,7 +517,7 @@ private struct ConnectedBeamCanvas: View {
             HStack(spacing: 9) {
                 Text("左 \(board.leftMoment)")
                 Text("右 \(board.rightMoment)")
-                Text("張力 \(String(format: "%.1f", board.transmittedTension))")
+                Text("張力 \(String(format: "%.1f", board.transmittedTension))kgf")
                 Text(
                     board.isBalanced
                         ? "均衡"
@@ -529,6 +534,7 @@ private struct ConnectedBeamCanvas: View {
             .padding(.top, 4)
         }
         .frame(width: beamWidth + 54, height: 142)
+        .offset(y: -8)
     }
 
     private var attachmentEyelet: some View {
