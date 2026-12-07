@@ -77,20 +77,19 @@ struct BalancePuzzle: Identifiable {
             let id = UUID()
             let number = nextNumber
             nextNumber += 1
-            let spanOptions = [3, 4, 5, 6, 4]
+            let spanOptions = [5, 6, 7, 6, 5]
             let halfSpan = spanOptions[(safeLevel + number * 2) % spanOptions.count]
             var childMass = 0
 
             if depth > 1 {
                 // The root branches to both ends. Deeper beams continue from
                 // alternating ends, never from the suspension pivot itself.
+                let connectionOffset = halfSpan - 2
                 let positions = parentID == nil
-                    ? [-halfSpan, halfSpan]
-                    : [number.isMultiple(of: 2) ? -halfSpan : halfSpan]
+                    ? [-connectionOffset, connectionOffset]
+                    : [number.isMultiple(of: 2) ? -connectionOffset : connectionOffset]
                 for position in positions {
-                    let childSuspension = position < 0
-                        ? min(2, halfSpan - 1)
-                        : -min(2, halfSpan - 1)
+                    let childSuspension = position < 0 ? 1 : -1
                     childMass += addBranch(
                         parentID: id,
                         parentPosition: position,
@@ -103,19 +102,21 @@ struct BalancePuzzle: Identifiable {
 
             // Each beam has one visible fixed load. The player balances it
             // with blue movable loads on the opposite side of the suspension pivot.
-            let beamMass = scale + (number % 2)
+            let beamMass = scale + (depth % 2)
             let fixedPosition: Int
             if parentID == nil {
                 fixedPosition = 1
-            } else if let outgoingPosition = (depth > 1
-                ? (number.isMultiple(of: 2) ? -halfSpan : halfSpan)
-                : nil) {
-                fixedPosition = outgoingPosition < 0 ? -halfSpan + 1 : halfSpan - 1
+            } else if depth > 1 {
+                fixedPosition = number.isMultiple(of: 2)
+                    ? -(halfSpan - 3)
+                    : (halfSpan - 3)
             } else {
-                fixedPosition = suspensionPosition > 0 ? -halfSpan + 1 : halfSpan - 1
+                fixedPosition = suspensionPosition > 0
+                    ? -(halfSpan - 3)
+                    : (halfSpan - 3)
             }
             let weights: [BalanceWeight] = [
-                BalanceWeight(mass: 1 + (number % 2), position: fixedPosition, isMovable: false)
+                BalanceWeight(mass: 1, position: fixedPosition, isMovable: false)
             ]
             let totalMass = beamMass + weights.reduce(0) { $0 + $1.mass } + childMass
 
@@ -245,7 +246,7 @@ final class GameStore: ObservableObject {
     }
 
     private static func makeWeightTray(boardCount: Int) -> [Int] {
-        let count = max(8, boardCount * 2)
+        let count = max(12, boardCount * 3)
         return (0..<count).map { [1, 2, 3, 4][$0 % 4] }
     }
 

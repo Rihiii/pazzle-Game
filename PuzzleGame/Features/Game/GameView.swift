@@ -291,7 +291,7 @@ private struct ConnectedBeamCanvas: View {
     private let rowSpacing: CGFloat = 194
 
     private func beamWidth(for board: BalanceBoard) -> CGFloat {
-        CGFloat(board.halfSpan) * 29.5
+        CGFloat(board.halfSpan * 2) * 29.5
     }
 
     var body: some View {
