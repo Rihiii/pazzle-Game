@@ -464,10 +464,9 @@ private struct ConnectedBeamCanvas: View {
         )
         place(root, depth: 0, axisCenter: rootAxisCenter)
 
-        let halfExtent = beamWidth / 2 + 70
-        let minX = (result.map(\.center.x).min() ?? 0) - halfExtent
-        let maxX = (result.map(\.center.x).max() ?? 0) + halfExtent
-        let offsetX = 190 - minX
+        // The generated tree is constrained to two vertical lanes. Keep the
+        // drawing surface a fixed width so deeper levels only add scroll height.
+        let offsetX: CGFloat = 330
         result = result.map {
             BeamNodeLayout(
                 board: $0.board,
@@ -478,8 +477,8 @@ private struct ConnectedBeamCanvas: View {
         let maxDepth = result.map(\.depth).max() ?? 0
         return (
             result,
-            max(380, maxX - minX + 380),
-            max(330, 230 + CGFloat(maxDepth) * ropeLength)
+            660,
+            max(420, 230 + CGFloat(maxDepth) * ropeLength)
         )
     }
 
