@@ -399,13 +399,12 @@ private struct ConnectedBeamCanvas: View {
                         .offset(x: CGFloat(child.parentPosition) * beamWidth / 8, y: -1)
                 }
                 attachmentEyelet
-                    .offset(x: CGFloat(board.suspensionPosition - board.supportPosition) * beamWidth / 8, y: -1)
+                    .offset(x: CGFloat(board.suspensionPosition) * beamWidth / 8, y: -1)
 
                 ForEach(board.weights) { weight in
                     DraggableWeightMarker(weight: weight, beamWidth: beamWidth, isEnabled: !store.solved) { newPosition in
                         store.moveWeight(boardID: board.id, weightID: weight.id, to: newPosition)
                     }
-                    .offset(x: CGFloat(board.supportPosition) * beamWidth / 8)
                 }
             }
             .frame(width: beamWidth + 28, height: 64)
