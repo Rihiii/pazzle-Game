@@ -54,7 +54,10 @@ struct BalanceBoard: Identifiable {
     var beamAngle: Double = 0
     var angularVelocity: Double = 0
     var isBalanced: Bool {
-        momentDifference == 0 && abs(angularVelocity) < 0.025 && transmittedTension > 0
+        momentDifference == 0
+            && abs(beamAngle) < 0.025
+            && abs(angularVelocity) < 0.025
+            && transmittedTension > 0
     }
 }
 
@@ -210,6 +213,8 @@ final class GameStore: ObservableObject {
     @Published private(set) var attempts = 0
     @Published private(set) var solved = false
     @Published private(set) var hintStep = 0
+    /// Keep the apparatus visually at rest until the player makes the first move.
+    @Published private(set) var hasInteractedWithPuzzle = false
     @Published private(set) var records: [PuzzleRecord]
     @Published var selectedTheme: PuzzleTheme {
         didSet { UserDefaults.standard.set(selectedTheme.rawValue, forKey: themeKey) }
@@ -267,6 +272,7 @@ final class GameStore: ObservableObject {
         guard !structuralPositions.contains(position),
               !board.weights.contains(where: { $0.position == position }) else { return }
 
+        hasInteractedWithPuzzle = true
         withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.68)) {
             boards[boardIndex].weights.append(
                 BalanceWeight(mass: mass, position: position, isMovable: true)
@@ -302,6 +308,7 @@ final class GameStore: ObservableObject {
             $0.id != weightID && $0.position == position
         }
         guard !occupied else { return }
+        hasInteractedWithPuzzle = true
         withAnimation(.interactiveSpring(response: 0.38, dampingFraction: 0.68)) {
             boards[boardIndex].weights[weightIndex].position = position
             recalculateLoads()
@@ -355,20 +362,31 @@ final class GameStore: ObservableObject {
 
     /// Integrates angular motion from gravity torque, rotational inertia and damping.
     var physicsSettled: Bool {
-        boards.allSatisfy { board in
-            let remainingTorque = abs(Double(board.momentDifference) * cos(board.beamAngle))
+        guard hasInteractedWithPuzzle else { return true }
+        let springStiffness = 120.0
+        let angleLimit = 0.22
+        return boards.allSatisfy { board in
+            let gravityTorque = Double(board.momentDifference)
+                * 9.80665 * 0.12 * cos(board.beamAngle)
+            let netTorque = gravityTorque - springStiffness * board.beamAngle
+            let heldAtMechanicalStop = abs(board.beamAngle) >= angleLimit - 0.0005
+                && board.beamAngle * netTorque > 0
             return abs(board.angularVelocity) < 0.003
-                && (board.momentDifference == 0 || remainingTorque < 0.015)
+                && (abs(netTorque) < 0.015 || heldAtMechanicalStop)
         }
     }
 
     func advancePhysics(deltaTime: TimeInterval) {
-        guard !solved else { return }
+        guard !solved, hasInteractedWithPuzzle else { return }
         let dt = min(1.0 / 30.0, max(0, deltaTime))
         guard dt > 0 else { return }
         let gravity = 9.80665
         let metresPerUnit = 0.12
-        let damping = 1.8
+        let damping = 5.0
+        // A torsion-spring hinge provides a level resting position, while
+        // mechanical stops prevent an unbalanced beam from turning edge-on.
+        let springStiffness = 120.0
+        let angleLimit = 0.22
 
         for index in boards.indices {
             let board = boards[index]
@@ -387,15 +405,24 @@ final class GameStore: ObservableObject {
                 inertia += Double(child.totalMass) * arm * arm
             }
 
-            // Gravity is vertical; the effective horizontal moment arm changes with angle.
-            let torque = Double(board.momentDifference)
+            // Gravity torque is balanced by the hinge's restoring spring.
+            let gravityTorque = Double(board.momentDifference)
                 * gravity * metresPerUnit * cos(board.beamAngle)
-            let angularAcceleration = torque / max(inertia, 0.002)
-            let velocity = (board.angularVelocity + angularAcceleration * dt) * exp(-damping * dt)
-            let angle = board.beamAngle + velocity * dt
+            let springTorque = springStiffness * board.beamAngle
+            let netTorque = gravityTorque - springTorque
+            let angularAcceleration = netTorque / max(inertia, 0.002)
+            var velocity = (board.angularVelocity + angularAcceleration * dt) * exp(-damping * dt)
+            var angle = board.beamAngle + velocity * dt
 
-            // No invisible angle clamp: an unbalanced suspended beam can rotate
-            // toward its natural hanging equilibrium under gravity.
+            // The physical hinge has finite travel. At the stop, outward
+            // motion is arrested; inward torque can still return the beam.
+            if angle > angleLimit {
+                angle = angleLimit
+                if velocity > 0 { velocity = 0 }
+            } else if angle < -angleLimit {
+                angle = -angleLimit
+                if velocity < 0 { velocity = 0 }
+            }
             boards[index].angularVelocity = velocity
             boards[index].beamAngle = angle
         }
@@ -414,6 +441,7 @@ final class GameStore: ObservableObject {
         attempts = 0
         solved = false
         hintStep = 0
+        hasInteractedWithPuzzle = false
         save()
     }
 
@@ -425,6 +453,7 @@ final class GameStore: ObservableObject {
         attempts = 0
         solved = false
         hintStep = 0
+        hasInteractedWithPuzzle = false
         records = []
         UserDefaults.standard.removeObject(forKey: recordsKey)
         UserDefaults.standard.set(1, forKey: levelKey)
